@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="MicroLimsLite.Api/MicroLimsLite.Api.csproj" />
+  <Project Path="MicroLimsLite.Core/MicroLimsLite.Core.csproj" />
+  <Project Path="MicroLimsLite.Tests/MicroLimsLite.Tests.csproj" />
+</Solution>

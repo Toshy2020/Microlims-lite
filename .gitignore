@@ -1,0 +1,12 @@
+bin/
+obj/
+node_modules/
+dist/
+publish/
+*.db
+*.db-shm
+*.db-wal
+backend/MicroLimsLite.Api/wwwroot/
+backend/MicroLimsLite.Api/data/
+.vs/
+*.user

@@ -1,0 +1,142 @@
+# MicroLIMS Lite
+
+A lightweight web app for the microbiology lab to **enter results, flag them against limits, search, trend, report and export** for:
+
+- **Finished Products** and **Raw Materials** (per batch / lot)
+- **Water** (per sampling point)
+- **Environmental Monitoring** (per room, sampling position and sample type)
+- **After Cleaning** (equipment swab / rinse per machine part)
+
+It is a cut-down sibling of the full [MicroLIMS](https://github.com/Toshy2020/MicroLIMS): it reuses its lab master data, its limit-evaluation logic and tests, and several UI pieces (see [Reuse](#reused-from-microlims)).
+
+> **Internal tracking tool — not a GMP record.** There are no e-signatures or validation package. Results keep a simple change history (who, when, old → new, reason).
+
+---
+
+## Install on the lab PC (Windows)
+
+1. Download `MicroLIMS-Lite-win-x64.zip` (see [Building the package](#building-the-package)) and unzip it to a permanent folder, e.g. `C:\MicroLIMS-Lite`.
+2. Double-click **`Start MicroLIMS Lite.bat`**. A browser opens at `http://localhost:8000`.
+3. The first time, create the **supervisor** account. Then go to **Setup → Users** to add analysts.
+4. Other PCs on the network open `http://<lab-pc-name>:8000`. If they cannot connect, allow port 8000 in Windows Firewall (the service installer below does this for you).
+
+Nothing else needs installing — no .NET, no database server, no internet.
+
+### Run it permanently (recommended)
+
+Right-click **`Install as Windows service.bat`** → *Run as administrator*. MicroLIMS Lite then starts with Windows, even when nobody is logged in. Use `Uninstall Windows service.bat` to remove it (your data is kept).
+
+### Where the data lives
+
+Everything is in **one file**: `data\microlims-lite.db` next to the program.
+
+- **Backup now:** *Setup → Download backup* (supervisors) saves a copy of the database.
+- **Automatic daily backup:** edit `appsettings.json` and set a folder (e.g. a network share):
+  ```json
+  "Backup": { "Folder": "\\\\fileserver\\QC\\MicroLIMS-Lite-backups", "Keep": 30 }
+  ```
+  A copy is written once a day and the newest 30 are kept.
+- **Restore:** stop MicroLIMS Lite, replace `data\microlims-lite.db` with a backup file (rename it to `microlims-lite.db`), start it again.
+- **Upgrade to a new version:** stop it, replace every file **except the `data` folder** (and your `appsettings.json` if you changed it), start it again. The database is upgraded automatically.
+
+### Settings (`appsettings.json`)
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `Port` | `8000` | Port the web app listens on |
+| `DataDirectory` | `data` next to the exe | Folder holding the database |
+| `Backup:Folder` | *(empty = off)* | Folder for the automatic daily backup |
+| `Backup:Keep` | `30` | Number of daily backups to keep |
+
+---
+
+## Using it
+
+| Screen | What you do there |
+|---|---|
+| **Dashboard** | Results this week, excursions in the last 30 days, results waiting for review, excursions per month, latest excursions. |
+| **Enter Results** | Pick the category. **Grid** mode (Water, EM, After Cleaning): choose the department / machine / system and type results down the column, pressing Enter to move down. **Single sample** mode: one product batch, material lot or location with all its tests. Results are flagged when saved. |
+| **Search** | Free text (sample ID, batch, room, organism…) plus filters. Click a row for the full sample, its change history, editing and review. Supervisors can tick rows and mark them reviewed. Export to Excel, CSV or PDF. |
+| **Trends** | Results over time for one test, with alert / action / spec lines. Pick several locations to overlay them. Summary statistics under the chart. Export PNG, Excel or PDF. |
+| **Reports & Export** | Ready-made reports (monthly EM by room, EM by grade, water per point, after-cleaning by machine, excursion list, product batches, raw materials by supplier, pending review) or build your own: filters, grouping, columns, chart. Save reports for reuse. Export Excel, CSV, PDF, or **all data** as one workbook. |
+| **Setup** *(supervisors)* | Tests, products and materials, locations (water points, EM rooms with sampling positions, machine parts), limits, organisms, users, backup. |
+
+### Entering values
+
+- Counts: a number (`12`, `1,500`), a less-than (`<1`, `<10` — trended as 0), or `TNTC` (always flagged **Action**, drawn as a red triangle at the top of trend charts).
+- Presence / absence tests: `Absent` or `Present`.
+
+### Flags
+
+| Flag | Rule |
+|---|---|
+| **Within limits** | Inside every configured limit |
+| **Alert** | Above the alert limit |
+| **Action** | Above the action limit (or TNTC) |
+| **Out of spec** | Above the spec limit, or *Present* when the spec is *Absent* |
+| **No limits** | No limits configured for this test on this item / location — set them in *Setup → Limits* |
+
+Limits accept the same text as the full MicroLIMS: `50`, `NMT 50`, `NLT 10`, `10-50`, `6.0 ± 0.5`. A value equal to a limit is within it. The limits in force when a result is entered are stored with the result, so changing a limit later does not rewrite history.
+
+### Who can change what
+
+- Analysts can change their **own** results until a supervisor reviews them.
+- Supervisors can change any result, but must give a **reason** when it is reviewed or belongs to someone else.
+- Every entry, change and review is recorded in the result's change history.
+
+---
+
+## Reused from MicroLIMS
+
+| From `Toshy2020/MicroLIMS` | In MicroLIMS Lite |
+|---|---|
+| `docs/migrations/2026-08-14-*source-data-export.json` (rooms, departments, water points, items, specs, tests, organisms, machines, parts, swab/rinse limits) | `backend/MicroLimsLite.Core/Seed/lab-seed.json`, loaded on first start |
+| `Application/Services/SpecLimitParser.cs` | `MicroLimsLite.Core/SpecLimitParser.cs` (verbatim) |
+| `Tests/UnitTests/SpecLimitParserTests.cs` | `MicroLimsLite.Tests/SpecLimitParserTests.cs` |
+| `ResultStatus` values, `RoomTestTypes` | `MicroLimsLite.Core/Enums.cs` |
+| `frontend/.../exportCsv.ts`, `chartExport.ts` | `frontend/src/lib/` (verbatim) |
+| `frontend/.../reports/utils/exportPdf.ts` | `frontend/src/lib/exportPdf.ts` (generalised) |
+| Theme typography and chart palette | `frontend/src/theme.ts`, `format.ts` |
+
+---
+
+## Development
+
+Requirements: .NET 10 SDK, Node 22.
+
+```bash
+# backend tests (unit + API)
+dotnet test backend/MicroLimsLite.Tests
+
+# frontend tests and build (outputs into backend/MicroLimsLite.Api/wwwroot)
+cd frontend && npm ci && npm test && npm run build
+
+# run the API (http://localhost:8000) and, in another terminal, the dev UI with hot reload
+dotnet run --project backend/MicroLimsLite.Api
+cd frontend && npm run dev
+```
+
+Database changes: edit `MicroLimsLite.Core/Entities.cs`, then
+`dotnet ef migrations add <Name> --project backend/MicroLimsLite.Api --output-dir Migrations`.
+
+### Building the package
+
+```bash
+scripts/publish.sh            # → publish/MicroLIMS-Lite-win-x64.zip
+scripts/publish.sh linux-x64  # Linux build, for testing
+```
+
+The GitHub Actions workflow builds and tests on every push and attaches the Windows zip as a build artifact.
+
+### Layout
+
+```
+backend/
+  MicroLimsLite.Core/   entities, limit evaluation, result entry rules, queries, seed import
+  MicroLimsLite.Api/    web server: auth, endpoints, Excel export, backup, migrations
+  MicroLimsLite.Tests/  xUnit tests (copied parser tests, services, API)
+frontend/               React + TypeScript + MUI + Recharts
+packaging/              Windows start / service scripts
+scripts/publish.sh      builds the self-contained package
+docs/                   design and implementation plan
+```

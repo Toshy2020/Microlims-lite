@@ -10,3 +10,4 @@ backend/MicroLimsLite.Api/wwwroot/
 backend/MicroLimsLite.Api/data/
 .vs/
 *.user
+*.tsbuildinfo

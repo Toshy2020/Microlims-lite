@@ -26,7 +26,13 @@ public enum SampleCategory
 public enum ReviewState { Entered, Reviewed, Pending }
 
 /// <summary>Sample lifecycle (receiving / workspace concept from the full MicroLIMS, without testing workflows).</summary>
-public enum SampleStatus { Received, InTesting, ResultsComplete, Reviewed, Void }
+public enum SampleStatus { Received, InTesting, ResultsComplete, Reviewed, Void, NeedsPreparation }
+
+public static class StorageConditions
+{
+    public const string Refrigerator = "Refrigerator";
+    public const string RoomTemperature = "RoomTemperature";
+}
 
 public static class LookupLists
 {

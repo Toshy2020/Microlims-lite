@@ -21,7 +21,7 @@ public class ResultServiceTests
 
     private static Sample ReceiveWater(LabDbContext db, ResultService svc, CurrentUser user, DateTime? at = null) =>
         svc.Receive(new ReceiveInput(SampleCategory.Water,
-            [new ReceiveRow(null, WaterSp301(db), at ?? new DateTime(2026, 11, 3), CauseOfTesting: "Routine")]), user)[0];
+            [new ReceiveRow(null, WaterSp301(db), at ?? new DateTime(2026, 11, 3), CauseOfTesting: "Routine", StorageCondition: StorageConditions.RoomTemperature)]), user)[0];
 
     /// <summary>Receive SP301 (TAMC-Water only configured) and enter the TAMC value.</summary>
     private static TestResult EnterWater(LabDbContext db, ResultService svc, string value, CurrentUser user, DateTime? at = null)
@@ -132,7 +132,7 @@ public class ResultServiceTests
         var (db, svc) = Setup();
         var parts = db.Locations.Where(l => l.Group == "CTX" && l.Name != "Turret die table").Take(3).ToList();
         var samples = svc.Receive(new ReceiveInput(SampleCategory.AfterCleaning,
-            parts.Select(p => new ReceiveRow(null, p.Id, new DateTime(2026, 11, 3), CauseOfTesting: "Routine")).ToList()), Ana);
+            parts.Select(p => new ReceiveRow(null, p.Id, new DateTime(2026, 11, 3), CauseOfTesting: "Routine", PreviousProduct: "Osteocare", PreviousBatch: "OT-1")).ToList()), Ana);
         var pending = RegisterQueries.Pending(db, new SampleFilter(Categories: [SampleCategory.AfterCleaning], Group: "CTX"));
         Assert.Equal(3, pending.Count);
         Assert.All(pending, p => Assert.Equal("50", p.Spec));

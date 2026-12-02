@@ -2,7 +2,33 @@ export type Category = "FinishedProduct" | "RawMaterial" | "PackagingMaterial" |
 export type ResultStatus = "WithinLimits" | "AlertLimitExceeded" | "ActionLimitExceeded" | "OutOfSpecification" | "LimitsNotConfigured";
 export type ResultKind = "Count" | "PresenceAbsence";
 export type ReviewState = "Pending" | "Entered" | "Reviewed";
-export type SampleStatus = "Received" | "InTesting" | "ResultsComplete" | "Reviewed" | "Void";
+export type SampleStatus = "NeedsPreparation" | "Received" | "InTesting" | "ResultsComplete" | "Reviewed" | "Void";
+
+/** Water system, EM department or after-cleaning machine. */
+export interface LocationGroup {
+  id: number;
+  category: Category;
+  name: string;
+  grade: string;
+  isActive: boolean;
+}
+
+export interface ChecklistTest {
+  limitConfigId: number;
+  testDefId: number;
+  code: string;
+  kind: ResultKind;
+  sampleType: string;
+  alert: string;
+  action: string;
+  spec: string;
+  unit: string;
+}
+
+export interface Checklist {
+  group: LocationGroup;
+  locations: { location: Location; parent: string | null; tests: ChecklistTest[] }[];
+}
 
 export interface LookupItem {
   id: number;
@@ -33,6 +59,7 @@ export interface SampleRow {
   reviewed: number;
   excursions: number;
   testCodes: string;
+  locations: number;
 }
 
 export interface PendingRow {
@@ -53,6 +80,8 @@ export interface PendingRow {
   alert: string;
   action: string;
   spec: string;
+  locationId: number | null;
+  description: string;
 }
 
 export interface SampleFilter {
@@ -97,7 +126,11 @@ export interface Location {
   id: number;
   category: Category;
   group: string;
+  groupId: number | null;
   name: string;
+  description: string;
+  kind: string;
+  parentId: number | null;
   subType: string;
   grade: string;
   positions: string;

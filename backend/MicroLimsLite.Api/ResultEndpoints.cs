@@ -27,8 +27,9 @@ public static class ResultEndpoints
         api.MapPost("/samples/receive", (ReceiveInput input, ResultService svc, ClaimsPrincipal p) =>
             svc.Receive(input, p.Current()).Select(s => new
             {
-                s.Id, s.SampleNo, subject = s.Item?.Name ?? $"{s.Location!.Group} / {s.Location.Name}",
-                tests = s.Results.Select(r => r.TestDef!.Code),
+                s.Id, s.SampleNo, subject = s.Item?.Name ?? s.GroupRef?.Name ?? "", s.Status,
+                tests = s.Results.Select(r => r.TestDef!.Code).Distinct(),
+                locations = s.Results.Where(r => r.Location != null).Select(r => r.Location!.Name).Distinct(),
             }));
 
         // ---- Workspace register
@@ -47,25 +48,42 @@ public static class ResultEndpoints
         api.MapGet("/samples/{id:int}", (int id, LabDbContext db) =>
         {
             var s = db.Samples.AsNoTracking()
-                .Include(x => x.Item).Include(x => x.Location).Include(x => x.Events)
+                .Include(x => x.Item).Include(x => x.Location).Include(x => x.GroupRef).Include(x => x.Events)
+                .Include(x => x.Results).ThenInclude(r => r.Location)
                 .Include(x => x.Results).ThenInclude(r => r.TestDef)
                 .Include(x => x.Results).ThenInclude(r => r.History)
                 .FirstOrDefault(x => x.Id == id) ?? throw new NotFoundException("Sample not found.");
+            // Pending tests show the limits that apply now (they are copied onto the result when it is entered).
+            var cfgIds = s.Results.Where(r => r.ReviewState == ReviewState.Pending && r.LimitConfigId != null).Select(r => r.LimitConfigId!.Value).ToList();
+            var cfgs = db.Limits.AsNoTracking().Where(l => cfgIds.Contains(l.Id)).ToDictionary(l => l.Id);
+            LimitConfig? Cfg(TestResult r) => r.ReviewState == ReviewState.Pending && r.LimitConfigId is { } c ? cfgs.GetValueOrDefault(c) : null;
             return new
             {
                 s.Id, s.SampleNo, s.Category, s.Item, s.Location, s.BatchLot, s.Supplier, s.SamplingPosition, s.SampleType,
                 s.SampledAt, s.CleaningDate, s.Comments, receivedBy = s.CreatedBy, receivedAt = s.CreatedAt, s.Status,
                 s.ControlNumber, s.CauseOfTesting, s.ProductionStage, s.SampledBy, s.Quantity, s.MfgDate, s.ExpDate,
                 s.PreviousProduct, s.PreviousBatch, s.CleaningTechniques, s.VoidReason,
+                group = s.GroupRef, s.GroupId, s.Prepared, s.StorageCondition, s.StorageHours,
                 events = s.Events.OrderBy(e => e.At).ThenBy(e => e.Id),
-                results = s.Results.OrderBy(r => r.TestDef!.Kind).ThenBy(r => r.TestDef!.Code).Select(r => new
+                results = s.Results.OrderBy(r => r.TestDef!.Kind).ThenBy(r => r.TestDef!.Code).ThenBy(r => r.Location?.Name).Select(r => new
                 {
                     r.Id, r.TestDefId, testCode = r.TestDef!.Code, testName = r.TestDef.Name, kind = r.TestDef.Kind,
-                    r.RawValue, r.Status, r.AlertLimit, r.ActionLimit, r.SpecLimit, r.Unit, r.TestDate, r.ReadDate,
+                    r.LocationId, locationName = r.Location?.Name, locationDescription = r.Location?.Description, r.SampleType, r.Readings,
+                    r.RawValue, r.Status,
+                    alertLimit = Cfg(r)?.Alert ?? r.AlertLimit, actionLimit = Cfg(r)?.Action ?? r.ActionLimit, specLimit = Cfg(r)?.Spec ?? r.SpecLimit,
+                    unit = Cfg(r) is { } c && c.Unit.Length > 0 ? c.Unit
+                        : r.ReviewState == ReviewState.Pending ? ResultService.DefaultUnit(s.Category, r.SampleType, r.TestDef) : r.Unit,
+                    r.TestDate, r.ReadDate,
                     r.OrganismText, r.Analyst, r.EnteredAt, r.ReviewState, r.ReviewedBy, r.ReviewedAt,
                     history = r.History.OrderBy(h => h.At).ThenBy(h => h.Id),
                 }),
             };
+        });
+
+        api.MapPost("/samples/{id:int}/prepare", (int id, PrepareInput input, ResultService svc, ClaimsPrincipal p) =>
+        {
+            var s = svc.Prepare(id, input, p.Current());
+            return Results.Ok(new { s.Id, s.SampleNo, s.Status, tests = s.Results.Count });
         });
 
         api.MapPut("/samples/{id:int}", (int id, SampleDetailsUpdate u, ResultService svc, ClaimsPrincipal p) =>

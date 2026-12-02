@@ -53,22 +53,22 @@ export function receiveColumns(category: Category): ReceiveColumn[] {
       ...(category !== "FinishedProduct" ? [{ key: "supplier", header: "Supplier", width: 140 } as ReceiveColumn] : []),
       { key: "comments", header: "Comments", width: 180 },
     ];
+  // Water / EM / After Cleaning: one sample per water system / department / machine (MicroLIMS receiving);
+  // the rooms, points or parts are chosen in the preparation checklist.
   if (category === "Water")
-    return [{ key: "subjectId", header: "Sampling point", kind: "subject", required: true, width: 230 }, ...common, { key: "comments", header: "Comments", width: 180 }];
-  if (category === "EnvironmentalMonitoring")
     return [
-      { key: "subjectId", header: "Room", kind: "subject", required: true, width: 230 },
-      { key: "samplingPosition", header: "Position", width: 140 },
-      { key: "sampleType", header: "Sample type", kind: "lookup", width: 190 },
+      { key: "subjectId", header: "Water system", kind: "subject", required: true, width: 200 },
       ...common,
+      { key: "quantity", header: "Quantity", width: 110 },
       { key: "comments", header: "Comments", width: 180 },
     ];
+  if (category === "EnvironmentalMonitoring")
+    return [{ key: "subjectId", header: "Department", kind: "subject", required: true, width: 200 }, ...common, { key: "comments", header: "Comments", width: 180 }];
   return [
-    { key: "subjectId", header: "Machine / part", kind: "subject", required: true, width: 230 },
-    { key: "sampleType", header: "Swab / rinse", kind: "lookup", width: 120 },
+    { key: "subjectId", header: "Machine", kind: "subject", required: true, width: 180 },
+    { key: "previousProduct", header: "Previous product", required: true, width: 170 },
+    { key: "previousBatch", header: "Previous batch", required: true, width: 130 },
     { key: "cleaningDate", header: "Cleaning date", kind: "date", width: 150 },
-    { key: "previousProduct", header: "Previous product", width: 160 },
-    { key: "previousBatch", header: "Previous batch", width: 130 },
     { key: "cleaningTechniques", header: "Cleaning techniques", kind: "lookup", width: 160 },
     ...common,
     { key: "comments", header: "Comments", width: 180 },

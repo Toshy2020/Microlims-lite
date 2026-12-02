@@ -63,6 +63,20 @@ public static class SeedImporter
         foreach (var o in root.GetProperty("Organisms").EnumerateArray())
             db.Organisms.Add(new Organism { ScientificName = S(o, "ScientificName"), AtccNumber = S(o, "AtccNumber"), CommonName = S(o, "CommonName") });
 
+        var groups = new Dictionary<(SampleCategory, string), LocationGroup>();
+        LocationGroup GroupFor(SampleCategory cat, string name, string grade = "")
+        {
+            if (!groups.TryGetValue((cat, name), out var g))
+            {
+                g = new LocationGroup { Category = cat, Name = name, Grade = grade };
+                groups[(cat, name)] = g;
+                db.Groups.Add(g);
+            }
+            return g;
+        }
+        // The export has no water departments: every point goes into one water system (rename / split it in Setup).
+        const string waterSystem = "Water system";
+
         // Items: Category 0 = finished product, 1 = raw material, 2 = packaging material, 3 = water (becomes a water point).
         var itemById = new Dictionary<int, Item>();
         var waterByItemId = new Dictionary<int, Location>();
@@ -81,7 +95,7 @@ public static class SeedImporter
             }
             else if (cat == 3)
             {
-                var loc = new Location { Category = SampleCategory.Water, Name = S(it, "Code"), Group = S(it, "Name") };
+                var loc = new Location { Category = SampleCategory.Water, Name = S(it, "Code"), Description = S(it, "Name"), Group = waterSystem, GroupRef = GroupFor(SampleCategory.Water, waterSystem) };
                 waterByItemId[I(it, "Id")] = loc;
                 db.Locations.Add(loc);
             }
@@ -103,23 +117,29 @@ public static class SeedImporter
 
         foreach (var w in root.GetProperty("WaterSamplingPoints").EnumerateArray())
         {
-            var loc = new Location { Category = SampleCategory.Water, Name = S(w, "Code"), Group = S(w, "Location") };
+            var loc = new Location { Category = SampleCategory.Water, Name = S(w, "Code"), Description = S(w, "Location"), Group = waterSystem, GroupRef = GroupFor(SampleCategory.Water, waterSystem) };
             db.Locations.Add(loc);
             foreach (var code in w.GetProperty("AssignedTestCodes").EnumerateArray())
                 db.Limits.Add(new LimitConfig { TestDef = Test(code.GetString()!), Location = loc });
         }
 
-        var departments = root.GetProperty("Departments").EnumerateArray().ToDictionary(d => I(d, "Id"), d => S(d, "Name"));
+        var departments = root.GetProperty("Departments").EnumerateArray().ToDictionary(d => I(d, "Id"), d => (Name: S(d, "Name"), Class: S(d, "Class")));
         foreach (var r in root.GetProperty("Rooms").EnumerateArray())
+        {
+            var dept = departments.GetValueOrDefault(I(r, "DepartmentId"), (Name: "", Class: ""));
             db.Locations.Add(new Location
             {
                 Category = SampleCategory.EnvironmentalMonitoring,
                 Name = S(r, "Name"),
-                Group = departments.GetValueOrDefault(I(r, "DepartmentId"), ""),
+                Group = dept.Name,
+                GroupRef = GroupFor(SampleCategory.EnvironmentalMonitoring, dept.Name, dept.Class),
                 Grade = S(r, "GradeClassification"),
+                Kind = "Room",
             });
+        }
 
         var machines = root.GetProperty("Machines").EnumerateArray().ToDictionary(m => I(m, "Id"), m => S(m, "Name"));
+        foreach (var machine in machines.Values) GroupFor(SampleCategory.AfterCleaning, machine); // every machine, even without parts yet
         var configs = root.GetProperty("MachinePartConfigurations").EnumerateArray().ToList();
         foreach (var p in root.GetProperty("MachineParts").EnumerateArray())
         {
@@ -129,6 +149,7 @@ public static class SeedImporter
             {
                 Category = SampleCategory.AfterCleaning,
                 Group = machines.GetValueOrDefault(I(p, "MachineId"), ""),
+                GroupRef = GroupFor(SampleCategory.AfterCleaning, machines.GetValueOrDefault(I(p, "MachineId"), "")),
                 Name = S(p, "Name"),
                 SubType = partConfigs.Count > 0 ? S(partConfigs[0], "TestType") : "",
             };

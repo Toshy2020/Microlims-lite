@@ -8,10 +8,11 @@ import DeleteIcon from "@mui/icons-material/DeleteOutlined";
 import AddIcon from "@mui/icons-material/Add";
 import BackupIcon from "@mui/icons-material/BackupOutlined";
 import { api, download } from "../lib/api";
-import type { Category, Limit, Location } from "../lib/types";
+import type {Category, Limit } from "../lib/types";
 import { CATEGORIES, EM_SAMPLE_TYPES, LOCATION_LABELS, categoryLabel, sampleTypeLabel, usesItem } from "../lib/format";
 import { PageHeader, locationLabel, useLookups, useMasterData } from "../components/common";
 import ItemsSetup from "../components/ItemsSetup";
+import MonitoringSetup from "../components/MonitoringSetup";
 import DropdownListsSetup from "../components/DropdownListsSetup";
 
 type FieldDef = { key: string; label: string; type?: "text" | "select" | "bool" | "password"; options?: { value: string; label: string }[]; required?: boolean };
@@ -112,12 +113,6 @@ export default function SetupPage() {
     { key: "minSampleQuantity", label: "Minimum sample quantity" }, { key: "minSampleQuantityUnit", label: "Quantity unit (e.g. g, mL, units)" },
     { key: "isActive", label: "Active", type: "bool" as const },
   ];
-  const locFields: FieldDef[] = [
-    { key: "group", label: LOCATION_LABELS[locCat].group }, { key: "name", label: LOCATION_LABELS[locCat].name, required: true },
-    ...(locCat === "EnvironmentalMonitoring" ? [{ key: "grade", label: "Grade (A/B/C/D)" }, { key: "positions", label: "Sampling positions (comma separated)" }] : []),
-    ...(locCat === "AfterCleaning" ? [{ key: "subType", label: "Swab / Rinse", type: "select" as const, options: [{ value: "Swab", label: "Swab" }, { value: "Rinse", label: "Rinse" }] }] : []),
-    { key: "isActive", label: "Active", type: "bool" },
-  ];
   const userFields = (isNew: boolean): FieldDef[] => [
     ...(isNew ? [{ key: "username", label: "Username", required: true }] : []),
     { key: "displayName", label: "Full name" },
@@ -147,16 +142,15 @@ export default function SetupPage() {
               <MenuItem value="FinishedProduct">Finished products</MenuItem><MenuItem value="RawMaterial">Raw materials</MenuItem><MenuItem value="PackagingMaterial">Packaging materials</MenuItem>
             </TextField>
           )}
-          {(tab === 2 || tab === 3) && (
+          {tab === 3 && (
             <TextField select label="Category" value={tab === 3 ? limitsCategory : locCat}
               onChange={(e) => (tab === 3 ? setLimitCat : setLocCat)(e.target.value as Category)}>
               {CATEGORIES.filter((c) => tab === 3 || !usesItem(c.value)).map((c) => <MenuItem key={c.value} value={c.value}>{c.label}</MenuItem>)}
             </TextField>
           )}
-          {tab !== 6 && <Button variant="contained" startIcon={<AddIcon />} onClick={() => {
+          {tab !== 6 && tab !== 2 && <Button variant="contained" startIcon={<AddIcon />} onClick={() => {
             if (tab === 0) openEdit("Add test", testFields, { kind: "Count", isActive: true }, (v) => api.post("/api/tests", v));
             if (tab === 1) openEdit(`Add ${categoryLabel(itemCat).toLowerCase()}`, itemFields, { isActive: true }, (v) => api.post("/api/items", { ...v, category: itemCat, minSampleQuantity: v.minSampleQuantity ? Number(v.minSampleQuantity) : null }));
-            if (tab === 2) openEdit(`Add ${LOCATION_LABELS[locCat].name.toLowerCase()}`, locFields, { isActive: true }, (v) => api.post("/api/locations", { ...v, category: locCat }));
             if (tab === 3) setLimitEdit({ isActive: true, category: limitsCategory });
             if (tab === 4) openEdit("Add organism", [{ key: "scientificName", label: "Scientific name", required: true }, { key: "atccNumber", label: "ATCC number" }, { key: "commonName", label: "Common name" }], {}, (v) => api.post("/api/organisms", v));
             if (tab === 5) openEdit("Add user", userFields(true), { role: "Analyst", isActive: true }, (v) => api.post("/api/users", v));
@@ -180,12 +174,10 @@ export default function SetupPage() {
         )}
         {tab === 6 && <DropdownListsSetup />}
         {tab === 2 && (
-          <SimpleTable rows={md.locations.filter((l) => l.category === locCat)} filter={filter}
-            cols={[{ key: "group", header: LOCATION_LABELS[locCat].group, get: (l: Location) => l.group }, { key: "name", header: LOCATION_LABELS[locCat].name, get: (l) => <b>{l.name}</b> },
-              ...(locCat === "EnvironmentalMonitoring" ? [{ key: "grade", header: "Grade", get: (l: Location) => l.grade }, { key: "pos", header: "Positions", get: (l: Location) => l.positions }] : []),
-              ...(locCat === "AfterCleaning" ? [{ key: "sub", header: "Swab / Rinse", get: (l: Location) => l.subType }] : []),
-              { key: "active", header: "Active", get: (l) => yes(l.isActive) }]}
-            onEdit={(l) => openEdit("Edit", locFields, { ...l }, (v) => api.put(`/api/locations/${l.id}`, { ...v, category: l.category }))} />
+          <MonitoringSetup locations={md.locations} limits={limits} filter={filter} onChanged={() => { md.reload(); void loadLimits(); }}
+            onAddLimit={(l) => setLimitEdit({ isActive: true, category: l.category, locationId: l.id, sampleType: l.subType })}
+            onEditLimit={(l) => setLimitEdit({ ...l })}
+            onDeleteLimit={async (l) => { if (confirm(`Remove ${l.testCode} from ${l.subject}?`)) { await api.del(`/api/limits/${l.id}`); void loadLimits(); } }} />
         )}
         {tab === 3 && (
           <>

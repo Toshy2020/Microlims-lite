@@ -7,7 +7,9 @@ public record TestDto(string Code, string Name, ResultKind Kind, string? Unit, b
 public record ItemDto(SampleCategory Category, string Name, string? Code, string? SopNumber, string? Supplier, bool IsActive = true,
     decimal? MinSampleQuantity = null, string? MinSampleQuantityUnit = null);
 public record LookupDto(string ListKey, string Name, bool IsActive = true, int? SortOrder = null);
-public record LocationDto(SampleCategory Category, string Group, string Name, string? SubType, string? Grade, string? Positions, bool IsActive = true);
+public record LocationDto(SampleCategory Category, string? Group, string Name, string? SubType, string? Grade, string? Positions, bool IsActive = true,
+    int? GroupId = null, string? Description = null, string? Kind = null, int? ParentId = null);
+public record GroupDto(SampleCategory Category, string Name, string? Grade, bool IsActive = true);
 public record LimitDto(int TestDefId, int? ItemId, int? LocationId, string? SampleType, string? Alert, string? Action, string? Spec, string? Unit, bool IsActive = true);
 public record OrganismDto(string ScientificName, string? AtccNumber, string? CommonName);
 public record UserDto(string Username, string DisplayName, UserRole Role, string? Password, bool IsActive = true);
@@ -36,8 +38,35 @@ public static class MasterDataEndpoints
         // ---- Locations (water points, EM rooms, machine parts)
         read.MapGet("/locations", (LabDbContext db, SampleCategory? category) =>
             db.Locations.Where(l => category == null || l.Category == category).OrderBy(l => l.Group).ThenBy(l => l.Name).ToList());
-        write.MapPost("/locations", (LocationDto d, LabDbContext db) => Save(db, new Location(), l => ApplyLocation(l, d)));
-        write.MapPut("/locations/{id:int}", (int id, LocationDto d, LabDbContext db) => Save(db, Find(db.Locations, id), l => ApplyLocation(l, d)));
+        write.MapPost("/locations", (LocationDto d, LabDbContext db) => Save(db, new Location(), l => ApplyLocation(db, l, d)));
+        write.MapPut("/locations/{id:int}", (int id, LocationDto d, LabDbContext db) => Save(db, Find(db.Locations, id), l => ApplyLocation(db, l, d)));
+
+        // ---- Water systems / EM departments / machines (MicroLIMS WaterDepartment / Department / Machine)
+        read.MapGet("/groups", (LabDbContext db, SampleCategory? category) =>
+            db.Groups.Where(g => category == null || g.Category == category).OrderBy(g => g.Name).ToList());
+        write.MapPost("/groups", (GroupDto d, LabDbContext db) => Save(db, new LocationGroup(), g => ApplyGroup(db, g, d)));
+        write.MapPut("/groups/{id:int}", (int id, GroupDto d, LabDbContext db) => Save(db, Find(db.Groups, id), g => ApplyGroup(db, g, d)));
+
+        // Preparation checklist: the group's active locations, each with its configured tests.
+        read.MapGet("/groups/{id:int}/checklist", (int id, LabDbContext db) =>
+        {
+            var group = Find(db.Groups, id);
+            var locations = db.Locations.Where(l => l.GroupId == id && l.IsActive).OrderBy(l => l.Name).ToList();
+            var ids = locations.Select(l => l.Id).ToList();
+            var configs = db.Limits.Include(l => l.TestDef)
+                .Where(l => l.IsActive && l.LocationId != null && ids.Contains(l.LocationId.Value) && l.TestDef!.IsActive).ToList();
+            return new
+            {
+                group,
+                locations = locations.Select(l => new
+                {
+                    location = l,
+                    parent = l.ParentId is { } pid ? locations.FirstOrDefault(x => x.Id == pid)?.Name : null,
+                    tests = configs.Where(c => c.LocationId == l.Id).OrderBy(c => c.TestDef!.Kind).ThenBy(c => c.TestDef!.Code)
+                        .Select(c => new { limitConfigId = c.Id, testDefId = c.TestDefId, code = c.TestDef!.Code, kind = c.TestDef.Kind, c.SampleType, c.Alert, c.Action, c.Spec, c.Unit }),
+                }),
+            };
+        });
 
         // ---- Limits
         read.MapGet("/limits", (LabDbContext db, int? itemId, int? locationId) =>
@@ -164,16 +193,50 @@ public static class MasterDataEndpoints
         i.IsActive = d.IsActive;
     }
 
-    private static void ApplyLocation(Location l, LocationDto d)
+    private static void ApplyLocation(LabDbContext db, Location l, LocationDto d)
     {
         if (!Categories.UsesLocation(d.Category)) throw new ValidationException("Locations are for Water, EM and After Cleaning.");
         l.Category = d.Category;
-        l.Group = d.Group?.Trim() ?? "";
+        if (d.GroupId is { } gid)
+        {
+            var g = db.Groups.Find(gid);
+            if (g is null || g.Category != d.Category) throw new ValidationException("Choose a valid water system / department / machine.");
+            l.GroupId = g.Id;
+            l.Group = g.Name;
+        }
+        else
+        {
+            // Older clients send the group by name: find or create it.
+            var name = Req(d.Group, "Water system / department / machine");
+            var g = db.Groups.FirstOrDefault(x => x.Category == d.Category && x.Name == name)
+                    ?? db.Groups.Add(new LocationGroup { Category = d.Category, Name = name }).Entity;
+            l.GroupRef = g;
+            l.Group = name;
+        }
         l.Name = Req(d.Name, "Name");
+        l.Description = d.Description?.Trim() ?? "";
         l.SubType = d.SubType?.Trim() ?? "";
         l.Grade = d.Grade?.Trim() ?? "";
+        l.Kind = d.Category == SampleCategory.EnvironmentalMonitoring ? (d.Kind is "LAF" ? "LAF" : "Room") : "";
+        l.ParentId = l.Kind == "LAF" ? d.ParentId : null;
+        if (l.ParentId is { } pid && (pid == l.Id || db.Locations.Find(pid) is not { Kind: "Room" }))
+            throw new ValidationException("An LAF unit must sit in a room.");
         l.Positions = string.Join(", ", (d.Positions ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
         l.IsActive = d.IsActive;
+    }
+
+    private static void ApplyGroup(LabDbContext db, LocationGroup g, GroupDto d)
+    {
+        if (!Categories.UsesLocation(d.Category)) throw new ValidationException("Groups are for Water, EM and After Cleaning.");
+        var name = Req(d.Name, "Name");
+        if (db.Groups.Any(x => x.Category == d.Category && x.Name == name && x.Id != g.Id))
+            throw new ValidationException($"'{name}' already exists.");
+        g.Category = d.Category;
+        g.Name = name;
+        g.Grade = d.Grade?.Trim() ?? "";
+        g.IsActive = d.IsActive;
+        if (g.Id != 0)
+            foreach (var l in db.Locations.Where(l => l.GroupId == g.Id)) l.Group = name; // keep the display name in step
     }
 
     private static void ApplyLimit(LabDbContext db, LimitConfig l, LimitDto d)

@@ -96,7 +96,7 @@ public class ApiTests : IClassFixture<ApiFactory>
         var received = await ana.PostAsJsonAsync("/api/samples/receive", new
         {
             category = "Water",
-            rows = new[] { new { locationId = water, sampledAt = "2026-11-10T09:00:00", causeOfTesting = "Routine", controlNumber = "CTL-1" } },
+            rows = new[] { new { locationId = water, sampledAt = "2026-11-10T09:00:00", causeOfTesting = "Routine", controlNumber = "CTL-1", storageCondition = "RoomTemperature" } },
         });
         received.EnsureSuccessStatusCode();
         var sampleId = (await received.Content.ReadFromJsonAsync<JsonElement>())[0].GetProperty("id").GetInt32();

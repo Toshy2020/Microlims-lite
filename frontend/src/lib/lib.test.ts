@@ -1,28 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { buildCsv } from "./exportCsv";
 import { buildPdfHtml } from "./exportPdf";
-import { buildGridRows, gridEntries } from "./grid";
 import { cleanFilter, periodRange } from "./format";
-import type { ApplicableTest, Location } from "./types";
 
-const loc = (id: number, positions = ""): Location => ({ id, category: "EnvironmentalMonitoring", group: "OSD II", name: `Room ${id}`, subType: "", grade: "D", positions, isActive: true });
-const test = (id: number, sampleType = ""): ApplicableTest => ({ testDefId: id, code: `T${id}`, name: "", kind: "Count", unit: "", sampleType, alert: "", action: "", spec: "" });
-
-describe("grid entry", () => {
-  it("makes one row per location × position × test and filters by sample type", () => {
-    const rows = buildGridRows([
-      { location: loc(1, "Door, Bench"), tests: [test(10, "PassiveAirSample"), test(11, "SurfaceAirSample")] },
-      { location: loc(2), tests: [test(10, "PassiveAirSample")] },
-    ], "PassiveAirSample");
-    expect(rows.map((r) => r.key)).toEqual(["1|Door|10", "1|Bench|10", "2||10"]);
-  });
-
-  it("skips blank values and trims entries", () => {
-    const rows = buildGridRows([{ location: loc(1), tests: [test(10), test(11)] }]);
-    const entries = gridEntries(rows, { "1||10": " 4 ", "1||11": "  " });
-    expect(entries).toEqual([{ locationId: 1, testDefId: 10, rawValue: "4", samplingPosition: null }]);
-  });
-});
 
 describe("exports", () => {
   it("CSV quotes commas and neutralises formulas (copied MicroLIMS behaviour)", () => {

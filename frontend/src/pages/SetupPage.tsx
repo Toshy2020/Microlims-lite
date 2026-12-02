@@ -10,7 +10,9 @@ import BackupIcon from "@mui/icons-material/BackupOutlined";
 import { api, download } from "../lib/api";
 import type { Category, Limit, Location } from "../lib/types";
 import { CATEGORIES, EM_SAMPLE_TYPES, LOCATION_LABELS, categoryLabel, sampleTypeLabel, usesItem } from "../lib/format";
-import { PageHeader, locationLabel, useMasterData } from "../components/common";
+import { PageHeader, locationLabel, useLookups, useMasterData } from "../components/common";
+import ItemsSetup from "../components/ItemsSetup";
+import DropdownListsSetup from "../components/DropdownListsSetup";
 
 type FieldDef = { key: string; label: string; type?: "text" | "select" | "bool" | "password"; options?: { value: string; label: string }[]; required?: boolean };
 
@@ -106,7 +108,9 @@ export default function SetupPage() {
   ];
   const itemFields: FieldDef[] = [
     { key: "name", label: "Name", required: true }, { key: "code", label: "Code" }, { key: "sopNumber", label: "SOP / STM number" },
-    ...(itemCat === "RawMaterial" ? [{ key: "supplier", label: "Default supplier" }] : []), { key: "isActive", label: "Active", type: "bool" as const },
+    ...(itemCat !== "FinishedProduct" ? [{ key: "supplier", label: "Default supplier" }] : []),
+    { key: "minSampleQuantity", label: "Minimum sample quantity" }, { key: "minSampleQuantityUnit", label: "Quantity unit (e.g. g, mL, units)" },
+    { key: "isActive", label: "Active", type: "bool" as const },
   ];
   const locFields: FieldDef[] = [
     { key: "group", label: LOCATION_LABELS[locCat].group }, { key: "name", label: LOCATION_LABELS[locCat].name, required: true },
@@ -134,13 +138,13 @@ export default function SetupPage() {
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
       <Paper>
         <Tabs value={tab} onChange={(_, v) => { setTab(v); setFilter(""); }} variant="scrollable" sx={{ borderBottom: "1px solid #e5e7eb" }}>
-          <Tab label="Tests" /><Tab label="Products & materials" /><Tab label="Locations" /><Tab label="Limits" /><Tab label="Organisms" /><Tab label="Users" />
+          <Tab label="Tests" /><Tab label="Items" /><Tab label="Locations" /><Tab label="All limits" /><Tab label="Organisms" /><Tab label="Users" /><Tab label="Dropdown lists" />
         </Tabs>
         <Stack direction="row" spacing={1.5} useFlexGap sx={{ p: 2, alignItems: "center", flexWrap: "wrap" }}>
-          <TextField label="Filter" value={filter} onChange={(e) => setFilter(e.target.value)} />
+          {tab !== 6 && <TextField label="Filter" value={filter} onChange={(e) => setFilter(e.target.value)} />}
           {tab === 1 && (
             <TextField select label="Type" value={itemCat} onChange={(e) => setItemCat(e.target.value as Category)}>
-              <MenuItem value="FinishedProduct">Finished products</MenuItem><MenuItem value="RawMaterial">Raw materials</MenuItem>
+              <MenuItem value="FinishedProduct">Finished products</MenuItem><MenuItem value="RawMaterial">Raw materials</MenuItem><MenuItem value="PackagingMaterial">Packaging materials</MenuItem>
             </TextField>
           )}
           {(tab === 2 || tab === 3) && (
@@ -149,14 +153,14 @@ export default function SetupPage() {
               {CATEGORIES.filter((c) => tab === 3 || !usesItem(c.value)).map((c) => <MenuItem key={c.value} value={c.value}>{c.label}</MenuItem>)}
             </TextField>
           )}
-          <Button variant="contained" startIcon={<AddIcon />} onClick={() => {
+          {tab !== 6 && <Button variant="contained" startIcon={<AddIcon />} onClick={() => {
             if (tab === 0) openEdit("Add test", testFields, { kind: "Count", isActive: true }, (v) => api.post("/api/tests", v));
-            if (tab === 1) openEdit(`Add ${categoryLabel(itemCat).toLowerCase()}`, itemFields, { isActive: true }, (v) => api.post("/api/items", { ...v, category: itemCat }));
+            if (tab === 1) openEdit(`Add ${categoryLabel(itemCat).toLowerCase()}`, itemFields, { isActive: true }, (v) => api.post("/api/items", { ...v, category: itemCat, minSampleQuantity: v.minSampleQuantity ? Number(v.minSampleQuantity) : null }));
             if (tab === 2) openEdit(`Add ${LOCATION_LABELS[locCat].name.toLowerCase()}`, locFields, { isActive: true }, (v) => api.post("/api/locations", { ...v, category: locCat }));
             if (tab === 3) setLimitEdit({ isActive: true, category: limitsCategory });
             if (tab === 4) openEdit("Add organism", [{ key: "scientificName", label: "Scientific name", required: true }, { key: "atccNumber", label: "ATCC number" }, { key: "commonName", label: "Common name" }], {}, (v) => api.post("/api/organisms", v));
             if (tab === 5) openEdit("Add user", userFields(true), { role: "Analyst", isActive: true }, (v) => api.post("/api/users", v));
-          }}>Add</Button>
+          }}>Add</Button>}
         </Stack>
 
         {tab === 0 && (
@@ -167,12 +171,14 @@ export default function SetupPage() {
             onEdit={(t) => openEdit("Edit test", testFields, { ...t }, (v) => api.put(`/api/tests/${t.id}`, v))} />
         )}
         {tab === 1 && (
-          <SimpleTable rows={md.items.filter((i) => i.category === itemCat)} filter={filter}
-            cols={[{ key: "name", header: "Name", get: (i) => <b>{i.name}</b> }, { key: "code", header: "Code", get: (i) => i.code },
-              { key: "sop", header: "SOP / STM", get: (i) => i.sopNumber }, ...(itemCat === "RawMaterial" ? [{ key: "sup", header: "Supplier", get: (i: typeof md.items[number]) => i.supplier }] : []),
-              { key: "active", header: "Active", get: (i) => yes(i.isActive) }]}
-            onEdit={(i) => openEdit("Edit", itemFields, { ...i }, (v) => api.put(`/api/items/${i.id}`, { ...v, category: i.category }))} />
+          <ItemsSetup items={md.items.filter((i) => i.category === itemCat)} limits={limits} filter={filter}
+            onEditItem={(i) => openEdit(`Edit ${i.name}`, itemFields, { ...i, minSampleQuantity: i.minSampleQuantity ?? "" },
+              (v) => api.put(`/api/items/${i.id}`, { ...v, category: i.category, minSampleQuantity: v.minSampleQuantity === "" || v.minSampleQuantity == null ? null : Number(v.minSampleQuantity) }))}
+            onAddLimit={(i) => setLimitEdit({ isActive: true, category: i.category, itemId: i.id })}
+            onEditLimit={(l) => setLimitEdit({ ...l })}
+            onDeleteLimit={async (l) => { if (confirm(`Remove ${l.testCode} from ${l.subject}?`)) { await api.del(`/api/limits/${l.id}`); void loadLimits(); } }} />
         )}
+        {tab === 6 && <DropdownListsSetup />}
         {tab === 2 && (
           <SimpleTable rows={md.locations.filter((l) => l.category === locCat)} filter={filter}
             cols={[{ key: "group", header: LOCATION_LABELS[locCat].group, get: (l: Location) => l.group }, { key: "name", header: LOCATION_LABELS[locCat].name, get: (l) => <b>{l.name}</b> },
@@ -218,6 +224,7 @@ export default function SetupPage() {
 
 function LimitDialog({ value, md, onClose, onSaved }: { value: Partial<Limit> | null; md: ReturnType<typeof useMasterData>; onClose: () => void; onSaved: () => void }) {
   const [v, setV] = useState<Partial<Limit>>({});
+  const units = useLookups().Unit ?? [];
   const [error, setError] = useState("");
   useEffect(() => { setV(value ?? {}); setError(""); }, [value]);
   if (!value) return null;
@@ -266,7 +273,8 @@ function LimitDialog({ value, md, onClose, onSaved }: { value: Partial<Limit> | 
             <TextField label="Action" value={v.action ?? ""} onChange={(e) => setV({ ...v, action: e.target.value })} />
             <TextField label="Spec" value={v.spec ?? ""} onChange={(e) => setV({ ...v, spec: e.target.value })} />
           </Stack>
-          <TextField label="Unit (e.g. CFU/plate, CFU/mL)" value={v.unit ?? ""} onChange={(e) => setV({ ...v, unit: e.target.value })} />
+          <Autocomplete freeSolo size="small" options={units} inputValue={v.unit ?? ""} onInputChange={(_, x) => setV({ ...v, unit: x })}
+            renderInput={(p) => <TextField {...p} label="Unit (e.g. CFU/plate, CFU/mL)" />} />
         </Stack>
       </DialogContent>
       <DialogActions>

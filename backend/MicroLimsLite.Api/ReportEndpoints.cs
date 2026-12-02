@@ -28,6 +28,10 @@ public static class ReportEndpoints
         ("samplingPosition", "Position", r => r.SamplingPosition),
         ("sampleType", "Sample type", r => r.SampleType),
         ("batchLot", "Batch / Lot", r => r.BatchLot),
+        ("controlNumber", "Control no.", r => r.ControlNumber),
+        ("causeOfTesting", "Cause of testing", r => r.CauseOfTesting),
+        ("productionStage", "Production stage", r => r.ProductionStage),
+        ("sampledBy", "Sampled by", r => r.SampledBy),
         ("supplier", "Supplier", r => r.Supplier),
         ("cleaningDate", "Cleaning date", r => r.CleaningDate),
         ("testCode", "Test", r => r.TestCode),
@@ -56,6 +60,7 @@ public static class ReportEndpoints
         SampleCategory.RawMaterial => "Raw Material",
         SampleCategory.EnvironmentalMonitoring => "EM",
         SampleCategory.AfterCleaning => "After Cleaning",
+        SampleCategory.PackagingMaterial => "Packaging Material",
         _ => c.ToString(),
     };
 
@@ -176,8 +181,18 @@ public static class ReportEndpoints
             var sub = $"Full export {DateTime.Now:yyyy-MM-dd HH:mm}";
             Excel.AddSheet(wb, "Results", "All results", sub, RowColumns.Select(c => c.Header).ToArray(),
                 rows.Select(r => RowColumns.Select(c => c.Get(r)).ToArray()));
-            Excel.AddSheet(wb, "Items", "Products & raw materials", sub, ["Id", "Category", "Name", "Code", "SOP/STM", "Supplier", "Active"],
-                db.Items.AsNoTracking().ToList().Select(i => new object?[] { i.Id, Label(i.Category), i.Name, i.Code, i.SopNumber, i.Supplier, i.IsActive }));
+            Excel.AddSheet(wb, "Samples", "All samples (including waiting and void)", sub,
+                ["Sample ID", "Category", "Item / Location", "Group", "Batch / Lot", "Control no.", "Cause of testing", "Production stage", "Sampled by",
+                 "Quantity", "Sampled", "Received", "Received by", "Status", "Void reason"],
+                db.Samples.AsNoTracking().Include(s => s.Item).Include(s => s.Location).OrderBy(s => s.Id).ToList()
+                    .Select(s => new object?[] { s.SampleNo, Label(s.Category), s.Item?.Name ?? s.Location?.Name, s.Location?.Group ?? s.Item?.Code,
+                        s.BatchLot, s.ControlNumber, s.CauseOfTesting, s.ProductionStage, s.SampledBy, s.Quantity, s.SampledAt, s.CreatedAt, s.CreatedBy,
+                        s.Status.ToString(), s.VoidReason }));
+            Excel.AddSheet(wb, "Items", "Products & materials", sub, ["Id", "Category", "Name", "Code", "SOP/STM", "Supplier", "Min. sample qty", "Unit", "Active"],
+                db.Items.AsNoTracking().ToList().Select(i => new object?[] { i.Id, Label(i.Category), i.Name, i.Code, i.SopNumber, i.Supplier, i.MinSampleQuantity, i.MinSampleQuantityUnit, i.IsActive }));
+            Excel.AddSheet(wb, "Dropdown lists", "Dropdown lists", sub, ["List", "Name", "Order", "Active"],
+                db.Lookups.AsNoTracking().OrderBy(l => l.ListKey).ThenBy(l => l.SortOrder).ToList()
+                    .Select(l => new object?[] { l.ListKey, l.Name, l.SortOrder, l.IsActive }));
             Excel.AddSheet(wb, "Locations", "Water points, EM rooms, machine parts", sub, ["Id", "Category", "Group", "Name", "Swab/Rinse", "Grade", "Positions", "Active"],
                 db.Locations.AsNoTracking().ToList().Select(l => new object?[] { l.Id, Label(l.Category), l.Group, l.Name, l.SubType, l.Grade, l.Positions, l.IsActive }));
             Excel.AddSheet(wb, "Limits", "Limits", sub, ["Id", "Test", "Item", "Location", "Sample type", "Alert", "Action", "Spec", "Unit", "Active"],
@@ -210,7 +225,9 @@ public static class ReportEndpoints
             {
                 resultsThisWeek = recent.Count(r => r.SampledAt >= weekStart),
                 excursions30d = recent.Count(r => r.SampledAt >= since && QueryService.ExcursionStatuses.Contains(r.Status)),
-                pendingReview = db.Results.Count(r => r.ReviewState == ReviewState.Entered),
+                pendingReview = db.Results.Count(r => r.ReviewState == ReviewState.Entered && r.Sample!.Status != SampleStatus.Void),
+                awaitingResults = db.Samples.Count(s => s.Status == SampleStatus.Received || s.Status == SampleStatus.InTesting),
+                pendingTests = db.Results.Count(r => r.ReviewState == ReviewState.Pending && r.Sample!.Status != SampleStatus.Void),
                 noLimits30d = recent.Count(r => r.SampledAt >= since && r.Status == ResultStatus.LimitsNotConfigured),
                 byMonth = Enumerable.Range(0, 6).Select(i => sixMonths.AddMonths(i)).Select(m => new
                 {

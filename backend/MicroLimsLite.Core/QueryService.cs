@@ -29,7 +29,8 @@ public record ResultRow(
     string Result, decimal? NumericValue, bool IsTntc, string Unit, ResultStatus Status,
     string AlertLimit, string ActionLimit, string SpecLimit,
     string Analyst, ReviewState ReviewState, string ReviewedBy, string OrganismText, string Comments,
-    int? ItemId, int? LocationId);
+    int? ItemId, int? LocationId,
+    string ControlNumber = "", string CauseOfTesting = "", string ProductionStage = "", string SampledBy = "");
 
 public record Page<T>(List<T> Items, int Total, int PageNo, int PageSize);
 
@@ -46,6 +47,8 @@ public static class QueryService
 
     public static IQueryable<TestResult> Apply(IQueryable<TestResult> q, ResultFilter f)
     {
+        // Only real results: not tests still waiting for a result, not void samples.
+        q = q.Where(r => r.ReviewState != Core.ReviewState.Pending && r.Sample!.Status != SampleStatus.Void);
         if (f.Category is { } c) q = q.Where(r => r.Sample!.Category == c);
         if (f.ItemId is { } iid) q = q.Where(r => r.Sample!.ItemId == iid);
         if (f.LocationId is { } lid) q = q.Where(r => r.Sample!.LocationId == lid);
@@ -93,7 +96,8 @@ public static class QueryService
         r.RawValue, r.NumericValue, r.IsTntc, r.Unit, r.Status,
         r.AlertLimit, r.ActionLimit, r.SpecLimit,
         r.Analyst, r.ReviewState, r.ReviewedBy, r.OrganismText, r.Sample.Comments,
-        r.Sample.ItemId, r.Sample.LocationId));
+        r.Sample.ItemId, r.Sample.LocationId,
+        r.Sample.ControlNumber, r.Sample.CauseOfTesting, r.Sample.ProductionStage, r.Sample.SampledBy));
 
     public static List<ResultRow> Rows(LabDbContext db, ResultFilter f) =>
         Project(Apply(db.Results.AsNoTracking(), f)
@@ -164,7 +168,7 @@ public static class QueryService
     }
 
     public static readonly string[] GroupByKeys =
-        ["month", "week", "category", "group", "subject", "grade", "test", "status", "analyst", "supplier", "position"];
+        ["month", "week", "category", "group", "subject", "grade", "test", "status", "analyst", "supplier", "position", "cause", "stage"];
 
     public static string GroupKey(ResultRow r, string groupBy) => groupBy switch
     {
@@ -178,6 +182,8 @@ public static class QueryService
         "status" => r.Status.ToString(),
         "analyst" => r.Analyst,
         "supplier" => string.IsNullOrEmpty(r.Supplier) ? "(none)" : r.Supplier,
+        "cause" => string.IsNullOrEmpty(r.CauseOfTesting) ? "(none)" : r.CauseOfTesting,
+        "stage" => string.IsNullOrEmpty(r.ProductionStage) ? "(none)" : r.ProductionStage,
         "position" => string.IsNullOrEmpty(r.SamplingPosition) ? "(none)" : r.SamplingPosition,
         _ => throw new ValidationException($"Unknown grouping '{groupBy}'."),
     };
@@ -201,4 +207,113 @@ public static class QueryService
                     judged == 0 ? 0 : Math.Round(100.0 * within / judged, 1));
             })
             .OrderBy(g => g.Key).ToList();
+}
+
+public record SampleFilter(
+    List<SampleCategory>? Categories = null,
+    SampleStatus? Status = null,
+    bool OpenOnly = false,
+    string? Q = null,
+    string? Group = null,
+    DateTime? From = null,
+    DateTime? To = null);
+
+public record SampleRow(
+    int Id, string SampleNo, SampleCategory Category, string Subject, string Group, string Grade,
+    string BatchLot, string ControlNumber, string CauseOfTesting, string SamplingPosition, string SampleType,
+    DateTime SampledAt, DateTime ReceivedAt, string ReceivedBy, SampleStatus Status,
+    int Tests, int Entered, int Reviewed, int Excursions, string TestCodes);
+
+public record PendingRow(
+    int ResultId, int SampleId, string SampleNo, SampleCategory Category, string Subject, string Group, string Grade,
+    string SamplingPosition, string SampleType, DateTime SampledAt, int TestDefId, string TestCode, ResultKind Kind,
+    string Unit, string Alert, string Action, string Spec);
+
+public static class RegisterQueries
+{
+    public static IQueryable<Sample> Apply(IQueryable<Sample> q, SampleFilter f)
+    {
+        if (f.Categories is { Count: > 0 } cats) q = q.Where(s => cats.Contains(s.Category));
+        if (f.Status is { } st) q = q.Where(s => s.Status == st);
+        if (f.OpenOnly) q = q.Where(s => s.Status == SampleStatus.Received || s.Status == SampleStatus.InTesting);
+        if (!string.IsNullOrWhiteSpace(f.Group)) q = q.Where(s => s.Location != null && s.Location.Group == f.Group);
+        if (f.From is { } from) q = q.Where(s => s.CreatedAt >= from.Date);
+        if (f.To is { } to) { var end = to.Date.AddDays(1); q = q.Where(s => s.CreatedAt < end); }
+        if (!string.IsNullOrWhiteSpace(f.Q))
+        {
+            var like = $"%{f.Q.Trim()}%";
+            q = q.Where(s =>
+                EF.Functions.Like(s.SampleNo, like) || EF.Functions.Like(s.BatchLot, like) || EF.Functions.Like(s.ControlNumber, like) ||
+                EF.Functions.Like(s.SamplingPosition, like) || EF.Functions.Like(s.CauseOfTesting, like) ||
+                (s.Item != null && (EF.Functions.Like(s.Item.Name, like) || EF.Functions.Like(s.Item.Code, like))) ||
+                (s.Location != null && (EF.Functions.Like(s.Location.Name, like) || EF.Functions.Like(s.Location.Group, like))));
+        }
+        return q;
+    }
+
+    public static Page<SampleRow> Register(LabDbContext db, SampleFilter f, int page, int pageSize)
+    {
+        pageSize = Math.Clamp(pageSize, 1, 500);
+        page = Math.Max(page, 1);
+        var q = Apply(db.Samples.AsNoTracking(), f);
+        var total = q.Count();
+        var rows = q.OrderByDescending(s => s.CreatedAt).ThenByDescending(s => s.Id)
+            .Skip((page - 1) * pageSize).Take(pageSize)
+            .Select(s => new
+            {
+                s.Id, s.SampleNo, s.Category,
+                Subject = s.Item != null ? s.Item.Name : s.Location != null ? s.Location.Name : "",
+                Group = s.Location != null ? s.Location.Group : s.Item != null ? s.Item.Code : "",
+                Grade = s.Location != null ? s.Location.Grade : "",
+                s.BatchLot, s.ControlNumber, s.CauseOfTesting, s.SamplingPosition, s.SampleType,
+                s.SampledAt, s.CreatedAt, s.CreatedBy, s.Status,
+                Results = s.Results.Select(r => new { r.ReviewState, r.Status, r.TestDef!.Code }).ToList(),
+            })
+            .ToList()
+            .Select(s => new SampleRow(s.Id, s.SampleNo, s.Category, s.Subject, s.Group, s.Grade, s.BatchLot, s.ControlNumber,
+                s.CauseOfTesting, s.SamplingPosition, s.SampleType, s.SampledAt, s.CreatedAt, s.CreatedBy, s.Status,
+                s.Results.Count,
+                s.Results.Count(r => r.ReviewState != ReviewState.Pending),
+                s.Results.Count(r => r.ReviewState == ReviewState.Reviewed),
+                s.Results.Count(r => r.ReviewState != ReviewState.Pending && QueryService.ExcursionStatuses.Contains(r.Status)),
+                string.Join(", ", s.Results.Select(r => r.Code))))
+            .ToList();
+        return new Page<SampleRow>(rows, total, page, pageSize);
+    }
+
+    public static Dictionary<SampleStatus, int> StatusCounts(LabDbContext db, SampleFilter f) =>
+        Apply(db.Samples.AsNoTracking(), f with { Status = null, OpenOnly = false })
+            .GroupBy(s => s.Status).Select(g => new { g.Key, N = g.Count() }).ToList()
+            .ToDictionary(x => x.Key, x => x.N);
+
+    /// <summary>Tests waiting for a result, with the limits that would apply now (for the entry grid).</summary>
+    public static List<PendingRow> Pending(LabDbContext db, SampleFilter f)
+    {
+        var samples = Apply(db.Samples.AsNoTracking(), f with { Status = null }).Where(s => s.Status != SampleStatus.Void);
+        var rows = db.Results.AsNoTracking()
+            .Where(r => r.ReviewState == ReviewState.Pending && samples.Any(s => s.Id == r.SampleId))
+            .Select(r => new
+            {
+                r.Id, r.SampleId, r.Sample!.SampleNo, r.Sample.Category, r.Sample.ItemId, r.Sample.LocationId,
+                Subject = r.Sample.Item != null ? r.Sample.Item.Name : r.Sample.Location != null ? r.Sample.Location.Name : "",
+                Group = r.Sample.Location != null ? r.Sample.Location.Group : r.Sample.Item != null ? r.Sample.Item.Code : "",
+                Grade = r.Sample.Location != null ? r.Sample.Location.Grade : "",
+                r.Sample.SamplingPosition, r.Sample.SampleType, r.Sample.SampledAt,
+                r.TestDefId, r.TestDef!.Code, r.TestDef.Kind, r.TestDef.Unit,
+            })
+            // Test first, so a column of the same test can be typed straight down.
+            .OrderBy(r => r.Kind).ThenBy(r => r.Code).ThenBy(r => r.Group).ThenBy(r => r.Subject).ThenBy(r => r.SamplingPosition).ThenBy(r => r.SampleNo)
+            .Take(2000)
+            .ToList();
+        var itemIds = rows.Where(r => r.ItemId != null).Select(r => r.ItemId).Distinct().ToList();
+        var locIds = rows.Where(r => r.LocationId != null).Select(r => r.LocationId).Distinct().ToList();
+        var limits = db.Limits.AsNoTracking().Where(l => l.IsActive && (itemIds.Contains(l.ItemId) || locIds.Contains(l.LocationId))).ToList();
+        return rows.Select(r =>
+        {
+            var l = limits.Where(x => x.TestDefId == r.TestDefId && (r.ItemId != null ? x.ItemId == r.ItemId : x.LocationId == r.LocationId))
+                .OrderByDescending(x => x.SampleType == r.SampleType).FirstOrDefault();
+            return new PendingRow(r.Id, r.SampleId, r.SampleNo, r.Category, r.Subject, r.Group, r.Grade, r.SamplingPosition, r.SampleType,
+                r.SampledAt, r.TestDefId, r.Code, r.Kind, string.IsNullOrEmpty(l?.Unit) ? r.Unit : l!.Unit, l?.Alert ?? "", l?.Action ?? "", l?.Spec ?? "");
+        }).ToList();
+    }
 }

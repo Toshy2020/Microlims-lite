@@ -1,8 +1,9 @@
-import type { Category, ResultFilter, ResultStatus } from "./types";
+import type { Category, ResultFilter, ResultStatus, SampleStatus } from "./types";
 
 export const CATEGORIES: { value: Category; label: string; short: string }[] = [
   { value: "FinishedProduct", label: "Finished Product", short: "Product" },
   { value: "RawMaterial", label: "Raw Material", short: "Raw Material" },
+  { value: "PackagingMaterial", label: "Packaging Material", short: "Packaging" },
   { value: "Water", label: "Water", short: "Water" },
   { value: "EnvironmentalMonitoring", label: "Environmental Monitoring", short: "EM" },
   { value: "AfterCleaning", label: "After Cleaning", short: "After Cleaning" },
@@ -10,10 +11,40 @@ export const CATEGORIES: { value: Category; label: string; short: string }[] = [
 
 export const categoryLabel = (c: Category | undefined | null) => CATEGORIES.find((x) => x.value === c)?.label ?? "";
 export const categoryShort = (c: Category | undefined | null) => CATEGORIES.find((x) => x.value === c)?.short ?? "";
-export const usesItem = (c: Category | undefined | null) => c === "FinishedProduct" || c === "RawMaterial";
+export const usesItem = (c: Category | undefined | null) => c === "FinishedProduct" || c === "RawMaterial" || c === "PackagingMaterial";
+
+/** Workspace areas, as the lab sections of the full MicroLIMS workspace. */
+export const WORK_AREAS: { key: string; label: string; categories: Category[] }[] = [
+  { key: "products", label: "Finished Products", categories: ["FinishedProduct"] },
+  { key: "materials", label: "Raw & Packaging Materials", categories: ["RawMaterial", "PackagingMaterial"] },
+  { key: "water", label: "Water", categories: ["Water"] },
+  { key: "em", label: "Environmental Monitoring", categories: ["EnvironmentalMonitoring"] },
+  { key: "ac", label: "After Cleaning", categories: ["AfterCleaning"] },
+];
+export const areaFor = (c: Category) => WORK_AREAS.find((a) => a.categories.includes(c))!;
+
+export const SAMPLE_STATUSES: { value: SampleStatus; label: string; color: string; bg: string }[] = [
+  { value: "Received", label: "Received", color: "#1e40af", bg: "#dbeafe" },
+  { value: "InTesting", label: "In testing", color: "#6b21a8", bg: "#f3e8ff" },
+  { value: "ResultsComplete", label: "Results complete", color: "#92400e", bg: "#fef3c7" },
+  { value: "Reviewed", label: "Reviewed", color: "#166534", bg: "#dcfce7" },
+  { value: "Void", label: "Void", color: "#4b5563", bg: "#e5e7eb" },
+];
+export const sampleStatusInfo = (s: SampleStatus) => SAMPLE_STATUSES.find((x) => x.value === s) ?? SAMPLE_STATUSES[0];
+
+export const LOOKUP_LISTS: { key: string; label: string; usedFor: string }[] = [
+  { key: "CauseOfTesting", label: "Cause of testing", usedFor: "Required when receiving every sample." },
+  { key: "Sampler", label: "Samplers", usedFor: "Suggested in the “Sampled by” column when receiving." },
+  { key: "ProductionStage", label: "Production stages", usedFor: "Finished product, raw and packaging material samples." },
+  { key: "CleaningTechnique", label: "Cleaning techniques", usedFor: "After-cleaning samples." },
+  { key: "Unit", label: "Units", usedFor: "Suggested for test and limit units." },
+];
 
 /** What the "group" and "name" of a location mean in each category. */
 export const LOCATION_LABELS: Record<string, { group: string; name: string; plural: string }> = {
+  FinishedProduct: { group: "Code", name: "Product", plural: "Products" },
+  RawMaterial: { group: "Code", name: "Material", plural: "Materials" },
+  PackagingMaterial: { group: "Code", name: "Material", plural: "Materials" },
   Water: { group: "System / location", name: "Sampling point", plural: "Water points" },
   EnvironmentalMonitoring: { group: "Department", name: "Room", plural: "EM rooms" },
   AfterCleaning: { group: "Machine", name: "Part", plural: "Machine parts" },
@@ -105,7 +136,7 @@ export function describeFilter(f: ResultFilter, names?: { subject?: string; test
   if (f.to) parts.push(`to ${fmtDate(f.to)}`);
   if (f.status) parts.push(statusInfo(f.status).label);
   if (f.excursionsOnly) parts.push("excursions only");
-  if (f.reviewState) parts.push(f.reviewState === "Entered" ? "not yet reviewed" : "reviewed");
+  if (f.reviewState) parts.push(f.reviewState === "Entered" ? "not yet reviewed" : f.reviewState === "Pending" ? "waiting for result" : "reviewed");
   if (f.grade) parts.push(`grade ${f.grade}`);
   if (f.analyst) parts.push(`analyst ${f.analyst}`);
   if (f.q) parts.push(`matching "${f.q}"`);

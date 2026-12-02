@@ -85,11 +85,15 @@ The same image runs on any Docker host (Railway, Fly.io, Azure App Service, a co
 | Screen | What you do there |
 |---|---|
 | **Dashboard** | Results this week, excursions in the last 30 days, results waiting for review, excursions per month, latest excursions. |
-| **Enter Results** | Pick the category. **Grid** mode (Water, EM, After Cleaning): choose the department / machine / system and type results down the column, pressing Enter to move down. **Single sample** mode: one product batch, material lot or location with all its tests. Results are flagged when saved. |
+| **Workspace** | One tab per lab area: Finished Products · Raw & Packaging Materials · Water · EM · After Cleaning. **Receive samples** opens a multi-row grid (one row per sample; paste rows from Excel into the first column). Each sample gets the tests set up for its item or location, waiting for results. Status tiles (waiting, received, in testing, results complete, reviewed, void) filter the **sample register**; click a sample to enter its results, edit its details, review or void it. **Enter results** lists every test waiting in the area, sorted by test, so a column of counts can be typed straight down (Enter moves down). |
 | **Search** | Free text (sample ID, batch, room, organism…) plus filters. Click a row for the full sample, its change history, editing and review. Supervisors can tick rows and mark them reviewed. Export to Excel, CSV or PDF. |
 | **Trends** | Results over time for one test, with alert / action / spec lines. Pick several locations to overlay them. Summary statistics under the chart. Export PNG, Excel or PDF. |
 | **Reports & Export** | Ready-made reports (monthly EM by room, EM by grade, water per point, after-cleaning by machine, excursion list, product batches, raw materials by supplier, pending review) or build your own: filters, grouping, columns, chart. Save reports for reuse. Export Excel, CSV, PDF, or **all data** as one workbook. |
-| **Setup** *(supervisors)* | Tests, products and materials, locations (water points, EM rooms with sampling positions, machine parts), limits, organisms, users, backup. |
+| **Setup** *(supervisors)* | Tests; **Items** (products, raw and packaging materials) with a workspace per item: Overview and Tests & specifications; locations (water points, EM rooms with sampling positions, machine parts); all limits; organisms; users; **Dropdown lists** (cause of testing, samplers, production stages, cleaning techniques, units); backup. |
+
+### Sample status
+
+**Received** (no results yet) → **In testing** (some results) → **Results complete** (all entered) → **Reviewed** (all reviewed by a supervisor). A supervisor can **void** a sample with a reason: it stays in the register, but its results leave search, trends and reports. Details can be corrected by the receiver while the sample is still *Received*, and by a supervisor afterwards (with a reason). Every change is in the sample's history.
 
 ### Entering values
 
@@ -127,6 +131,9 @@ Limits accept the same text as the full MicroLIMS: `50`, `NMT 50`, `NLT 10`, `10
 | `frontend/.../exportCsv.ts`, `chartExport.ts` | `frontend/src/lib/` (verbatim) |
 | `frontend/.../reports/utils/exportPdf.ts` | `frontend/src/lib/exportPdf.ts` (generalised) |
 | Theme typography and chart palette | `frontend/src/theme.ts`, `format.ts` |
+| Receiving configuration lists and their seed (`DbSeeder`: causes of testing; `ProductionStageRole`; cleaning techniques) | Dropdown lists, `SeedImporter.DefaultLookups` |
+| Receiving & testing workspace, multi-row receiving grid with paste, sample statuses | Workspace page, `ReceiveDialog`, `SampleStatus` (without testing workflows) |
+| Items page + item workspace (Overview, Tests, Specifications) | Setup → Items |
 
 ---
 

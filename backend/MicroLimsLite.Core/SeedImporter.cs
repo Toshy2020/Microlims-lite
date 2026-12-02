@@ -7,8 +7,33 @@ namespace MicroLimsLite.Core;
 /// </summary>
 public static class SeedImporter
 {
+    /// <summary>
+    /// Default dropdown lists, copied from the full MicroLIMS seed (DbSeeder: causes of testing;
+    /// ProductionStageRole; after-cleaning techniques). Only lists that are still empty are filled.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string[]> DefaultLookups = new Dictionary<string, string[]>
+    {
+        [LookupLists.CauseOfTesting] = ["Routine", "Investigation", "Retest", "Periodic retest", "Complaint"],
+        [LookupLists.ProductionStage] = ["Bulk", "In-process", "Finished", "Stability"],
+        [LookupLists.CleaningTechnique] = ["UV", "HPLC", "ICP"],
+        [LookupLists.Unit] = ["CFU/g", "CFU/mL", "CFU/100 mL", "CFU/plate", "CFU/m³", "CFU/swab"],
+        [LookupLists.Sampler] = [],
+    };
+
+    public static void SeedLookups(LabDbContext db)
+    {
+        foreach (var (key, names) in DefaultLookups)
+        {
+            if (db.Lookups.Any(l => l.ListKey == key)) continue;
+            for (var i = 0; i < names.Length; i++)
+                db.Lookups.Add(new LookupItem { ListKey = key, Name = names[i], SortOrder = i });
+        }
+        db.SaveChanges();
+    }
+
     public static void ImportIfEmpty(LabDbContext db)
     {
+        SeedLookups(db);
         if (db.Tests.Any() || db.Locations.Any() || db.Items.Any()) return;
 
         using var stream = typeof(SeedImporter).Assembly.GetManifestResourceStream("MicroLimsLite.Core.Seed.lab-seed.json")
@@ -38,17 +63,17 @@ public static class SeedImporter
         foreach (var o in root.GetProperty("Organisms").EnumerateArray())
             db.Organisms.Add(new Organism { ScientificName = S(o, "ScientificName"), AtccNumber = S(o, "AtccNumber"), CommonName = S(o, "CommonName") });
 
-        // Items: Category 0 = finished product, 1 = raw material, 3 = water (becomes a water point). Others skipped.
+        // Items: Category 0 = finished product, 1 = raw material, 2 = packaging material, 3 = water (becomes a water point).
         var itemById = new Dictionary<int, Item>();
         var waterByItemId = new Dictionary<int, Location>();
         foreach (var it in root.GetProperty("Items").EnumerateArray())
         {
             var cat = I(it, "Category");
-            if (cat is 0 or 1)
+            if (cat is 0 or 1 or 2)
             {
                 var item = new Item
                 {
-                    Category = cat == 0 ? SampleCategory.FinishedProduct : SampleCategory.RawMaterial,
+                    Category = cat switch { 0 => SampleCategory.FinishedProduct, 1 => SampleCategory.RawMaterial, _ => SampleCategory.PackagingMaterial },
                     Name = S(it, "Name"), Code = S(it, "Code"), SopNumber = S(it, "SopNumber"),
                 };
                 itemById[I(it, "Id")] = item;

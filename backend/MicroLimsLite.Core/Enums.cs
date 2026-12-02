@@ -19,15 +19,31 @@ public enum SampleCategory
     Water,
     EnvironmentalMonitoring,
     AfterCleaning,
+    PackagingMaterial,
 }
 
-public enum ReviewState { Entered, Reviewed }
+/// <summary>State of one test result. Pending = received, no result yet.</summary>
+public enum ReviewState { Entered, Reviewed, Pending }
+
+/// <summary>Sample lifecycle (receiving / workspace concept from the full MicroLIMS, without testing workflows).</summary>
+public enum SampleStatus { Received, InTesting, ResultsComplete, Reviewed, Void }
+
+public static class LookupLists
+{
+    public const string Sampler = "Sampler";
+    public const string CauseOfTesting = "CauseOfTesting";
+    public const string ProductionStage = "ProductionStage";
+    public const string CleaningTechnique = "CleaningTechnique";
+    public const string Unit = "Unit";
+
+    public static readonly IReadOnlyList<string> All = [Sampler, CauseOfTesting, ProductionStage, CleaningTechnique, Unit];
+}
 
 public enum UserRole { Analyst, Supervisor }
 
 public static class Categories
 {
-    public static bool UsesItem(SampleCategory c) => c is SampleCategory.FinishedProduct or SampleCategory.RawMaterial;
+    public static bool UsesItem(SampleCategory c) => c is SampleCategory.FinishedProduct or SampleCategory.RawMaterial or SampleCategory.PackagingMaterial;
     public static bool UsesLocation(SampleCategory c) => !UsesItem(c);
 
     public static string Prefix(SampleCategory c) => c switch
@@ -37,6 +53,7 @@ public static class Categories
         SampleCategory.Water => "W",
         SampleCategory.EnvironmentalMonitoring => "EM",
         SampleCategory.AfterCleaning => "AC",
+        SampleCategory.PackagingMaterial => "PM",
         _ => "S",
     };
 }

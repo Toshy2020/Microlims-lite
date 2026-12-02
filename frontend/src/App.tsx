@@ -17,7 +17,7 @@ import type { Me } from "./lib/types";
 import { AuthContext } from "./auth";
 import LoginPage from "./pages/LoginPage";
 import DashboardPage from "./pages/DashboardPage";
-import EnterResultsPage from "./pages/EnterResultsPage";
+import WorkspacePage from "./pages/WorkspacePage";
 import SearchPage from "./pages/SearchPage";
 import TrendsPage from "./pages/TrendsPage";
 import ReportsPage from "./pages/ReportsPage";
@@ -64,7 +64,9 @@ export default function App() {
       <Shell me={me} logout={logout}>
         <Routes>
           <Route path="/" element={<DashboardPage />} />
-          <Route path="/enter" element={<EnterResultsPage />} />
+          <Route path="/workspace" element={<Navigate to="/workspace/products" replace />} />
+          <Route path="/workspace/:area" element={<WorkspacePage />} />
+          <Route path="/enter" element={<Navigate to="/workspace/products" replace />} />
           <Route path="/search" element={<SearchPage />} />
           <Route path="/trends" element={<TrendsPage />} />
           <Route path="/reports" element={<ReportsPage />} />
@@ -83,7 +85,7 @@ function Shell({ me, logout, children }: { me: Me; logout: () => void; children:
   const isPhone = useMediaQuery(useTheme().breakpoints.down("md"));
   const nav = [
     { to: "/", label: "Dashboard", icon: <DashboardIcon /> },
-    { to: "/enter", label: "Enter Results", icon: <EditNoteIcon /> },
+    { to: "/workspace", label: "Workspace", icon: <EditNoteIcon /> },
     { to: "/search", label: "Search", icon: <SearchIcon /> },
     { to: "/trends", label: "Trends", icon: <TimelineIcon /> },
     { to: "/reports", label: "Reports & Export", icon: <AssessmentIcon /> },

@@ -93,25 +93,38 @@ public class ApiTests : IClassFixture<ApiFactory>
         var ana = await Analyst();
         var water = (await ana.GetFromJsonAsync<JsonElement>("/api/locations?category=Water"))
             .EnumerateArray().First(l => l.GetProperty("name").GetString() == "SP301").GetProperty("id").GetInt32();
-        var template = await ana.GetFromJsonAsync<JsonElement>($"/api/entry-template?locationId={water}");
-        var tamc = template.EnumerateArray().First(t => t.GetProperty("code").GetString() == "TAMC-Water").GetProperty("testDefId").GetInt32();
-
-        var res = await ana.PostAsJsonAsync("/api/samples", new
+        var received = await ana.PostAsJsonAsync("/api/samples/receive", new
         {
-            category = "Water", locationId = water, sampledAt = "2026-11-10T09:00:00",
-            results = new[] { new { testDefId = tamc, rawValue = "75" } },
+            category = "Water",
+            rows = new[] { new { locationId = water, sampledAt = "2026-11-10T09:00:00", causeOfTesting = "Routine", controlNumber = "CTL-1" } },
         });
-        res.EnsureSuccessStatusCode();
-        var created = await res.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal("ActionLimitExceeded", created.GetProperty("results")[0].GetProperty("status").GetString());
+        received.EnsureSuccessStatusCode();
+        var sampleId = (await received.Content.ReadFromJsonAsync<JsonElement>())[0].GetProperty("id").GetInt32();
 
-        var invalid = await ana.PostAsJsonAsync("/api/samples", new
-        {
-            category = "Water", locationId = water, sampledAt = "2026-11-10T09:00:00",
-            results = new[] { new { testDefId = tamc, rawValue = "many" } },
-        });
+        var register = await (await ana.PostAsJsonAsync("/api/samples/register", new { filter = new { categories = new[] { "Water" } } }))
+            .Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(register.GetProperty("counts").GetProperty("Received").GetInt32() >= 1);
+
+        var pending = await (await ana.PostAsJsonAsync("/api/samples/pending", new { categories = new[] { "Water" } }))
+            .Content.ReadFromJsonAsync<JsonElement>();
+        var tamc = pending.EnumerateArray().First(p => p.GetProperty("sampleId").GetInt32() == sampleId && p.GetProperty("testCode").GetString() == "TAMC-Water")
+            .GetProperty("resultId").GetInt32();
+
+        var invalid = await ana.PostAsJsonAsync("/api/results/enter", new { entries = new[] { new { resultId = tamc, rawValue = "many" } } });
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
         Assert.Contains("not a valid count", (await invalid.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
+
+        var res = await ana.PostAsJsonAsync("/api/results/enter", new { entries = new[] { new { resultId = tamc, rawValue = "75" } } });
+        res.EnsureSuccessStatusCode();
+        Assert.Equal("ActionLimitExceeded", (await res.Content.ReadFromJsonAsync<JsonElement>())[0].GetProperty("status").GetString());
+
+        var sample = await ana.GetFromJsonAsync<JsonElement>($"/api/samples/{sampleId}");
+        Assert.Equal("ResultsComplete", sample.GetProperty("status").GetString());
+        Assert.Equal("CTL-1", sample.GetProperty("controlNumber").GetString());
+
+        var lookups = await ana.GetFromJsonAsync<JsonElement>("/api/lookups?listKey=CauseOfTesting");
+        Assert.Contains(lookups.EnumerateArray(), l => l.GetProperty("name").GetString() == "Routine");
+        Assert.Equal(HttpStatusCode.Forbidden, (await ana.PostAsJsonAsync("/api/lookups", new { listKey = "Sampler", name = "Ali" })).StatusCode);
 
         var search = await (await ana.PostAsJsonAsync("/api/results/search", new { filter = new { q = "SP301", excursionsOnly = true } }))
             .Content.ReadFromJsonAsync<JsonElement>();

@@ -14,6 +14,8 @@ public class LabDbContext(DbContextOptions<LabDbContext> options) : DbContext(op
     public DbSet<TestResult> Results => Set<TestResult>();
     public DbSet<ResultHistory> History => Set<ResultHistory>();
     public DbSet<SavedReport> SavedReports => Set<SavedReport>();
+    public DbSet<LookupItem> Lookups => Set<LookupItem>();
+    public DbSet<SampleEvent> SampleEvents => Set<SampleEvent>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -25,5 +27,9 @@ public class LabDbContext(DbContextOptions<LabDbContext> options) : DbContext(op
         b.Entity<TestResult>().Property(r => r.NumericValue).HasConversion<double?>();
         b.Entity<Sample>().HasMany(s => s.Results).WithOne(r => r.Sample!).HasForeignKey(r => r.SampleId);
         b.Entity<TestResult>().HasMany(r => r.History).WithOne().HasForeignKey(h => h.TestResultId);
+        b.Entity<Sample>().HasMany(s => s.Events).WithOne().HasForeignKey(e => e.SampleId);
+        b.Entity<Sample>().HasIndex(s => s.Status);
+        b.Entity<LookupItem>().HasIndex(l => new { l.ListKey, l.Name }).IsUnique();
+        b.Entity<Item>().Property(i => i.MinSampleQuantity).HasConversion<double?>();
     }
 }

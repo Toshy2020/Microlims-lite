@@ -67,3 +67,22 @@ public class SeedImporterTests
         Assert.Equal(count, db.Limits.Count());
     }
 }
+
+public class LookupSeedTests
+{
+    [Fact]
+    public void DefaultDropdownLists_FromMicroLims_SeededOnce_AndKeptWhenEdited()
+    {
+        using var db = TestDb.Create();
+        SeedImporter.ImportIfEmpty(db);
+        Assert.Equal(["Routine", "Investigation", "Retest", "Periodic retest", "Complaint"],
+            db.Lookups.Where(l => l.ListKey == LookupLists.CauseOfTesting).OrderBy(l => l.SortOrder).Select(l => l.Name));
+        Assert.Contains(db.Lookups, l => l.ListKey == LookupLists.ProductionStage && l.Name == "Stability");
+        Assert.Contains(db.Items, i => i.Name == "PET bottles 150 ml" && i.Category == SampleCategory.PackagingMaterial);
+
+        db.Lookups.Remove(db.Lookups.First(l => l.Name == "Complaint"));
+        db.SaveChanges();
+        SeedImporter.SeedLookups(db);
+        Assert.DoesNotContain(db.Lookups, l => l.Name == "Complaint");
+    }
+}

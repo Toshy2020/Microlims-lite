@@ -7,12 +7,13 @@ import AddIcon from "@mui/icons-material/Add";
 import DeleteIcon from "@mui/icons-material/DeleteOutlined";
 import CopyIcon from "@mui/icons-material/ContentCopyOutlined";
 import { api } from "../lib/api";
-import type { ApplicableTest, Category } from "../lib/types";
+import type { ApplicableTest, Category, LocationGroup } from "../lib/types";
 import { CATEGORIES, EM_SAMPLE_TYPES, isoDateTime, usesItem } from "../lib/format";
 import { type ReceiveDraft, emptyDraft, parsePaste, receiveColumns } from "../lib/receiving";
-import { type MasterData, locationLabel, useLookups } from "./common";
+import { type MasterData, useLookups } from "./common";
+import { type Preparation, PrepareDialog } from "./PrepareChecklist";
 
-interface Created { id: number; sampleNo: string; subject: string; tests: string[] }
+interface Created { id: number; sampleNo: string; subject: string; tests: string[]; status: string; locations: string[] }
 
 /**
  * Receive samples (multi-row entry grid, after the MicroLIMS "New Sample" dialog).
@@ -29,28 +30,37 @@ export default function ReceiveDialog({ open, categories, md, onClose, onReceive
   const [info, setInfo] = useState("");
   const [busy, setBusy] = useState(false);
   const [testsBySubject, setTestsBySubject] = useState<Record<number, ApplicableTest[]>>({});
+  const [groups, setGroups] = useState<LocationGroup[]>([]);
+  const [prep, setPrep] = useState<Record<string, Preparation>>({});
+  const [prepFor, setPrepFor] = useState<string | null>(null);
   const focusCol = useRef(0);
 
   useEffect(() => {
     if (open) {
       setCategory(categories[0]);
       setRows([emptyDraft(defaults)]);
+      setPrep({});
       setError("");
       setInfo("");
     }
   }, [open, categories, defaults]);
+
+  useEffect(() => {
+    if (open && !usesItem(category)) api.get<LocationGroup[]>(`/api/groups?category=${category}`).then(setGroups);
+  }, [open, category]);
 
   const columns = receiveColumns(category);
   const isItem = usesItem(category);
   const options = useMemo(
     () => isItem
       ? md.items.filter((i) => i.category === category && i.isActive).map((i) => ({ id: i.id, label: `${i.name} (${i.code})`, name: i.name, code: i.code }))
-      : md.locations.filter((l) => l.category === category && l.isActive).map((l) => ({ id: l.id, label: locationLabel(l), name: l.name, code: l.group })),
-    [md.items, md.locations, category, isItem],
+      : groups.filter((g) => g.isActive).map((g) => ({ id: g.id, label: g.name, name: g.name, code: g.grade })),
+    [md.items, groups, category, isItem],
   );
 
   // Load the configured tests of each chosen item / location, to show what the sample will get.
   useEffect(() => {
+    if (!isItem) return;
     const missing = [...new Set(rows.map((r) => r.subjectId).filter((id): id is number => id != null && !(id in testsBySubject)))];
     missing.forEach((id) =>
       api.get<ApplicableTest[]>(`/api/entry-template?${isItem ? "itemId" : "locationId"}=${id}`)
@@ -99,7 +109,10 @@ export default function ReceiveDialog({ open, categories, md, onClose, onReceive
       const created = await api.post<Created[]>("/api/samples/receive", {
         category,
         rows: filled.map((r) => ({
-          [isItem ? "itemId" : "locationId"]: r.subjectId,
+          [isItem ? "itemId" : "groupId"]: r.subjectId,
+          limitConfigIds: prep[r.key]?.limitConfigIds ?? [],
+          storageCondition: prep[r.key]?.storageCondition || null,
+          storageHours: prep[r.key]?.storageHours ? Number(prep[r.key].storageHours) : null,
           sampledAt: r.sampledAt, batchLot: r.batchLot, controlNumber: r.controlNumber, causeOfTesting: r.causeOfTesting,
           productionStage: r.productionStage, sampledBy: r.sampledBy, quantity: r.quantity,
           mfgDate: r.mfgDate || null, expDate: r.expDate || null, supplier: r.supplier, samplingPosition: r.samplingPosition,
@@ -124,8 +137,8 @@ export default function ReceiveDialog({ open, categories, md, onClose, onReceive
           isOptionEqualToValue={(a, b) => a.id === b.id}
           onChange={(_, v) => {
             const item = isItem ? md.items.find((i) => i.id === v?.id) : undefined;
-            const loc = !isItem ? md.locations.find((l) => l.id === v?.id) : undefined;
-            set(r.key, { subjectId: v?.id ?? null, ...(item?.supplier && !r.supplier ? { supplier: item.supplier } : {}), ...(loc?.subType && category === "AfterCleaning" ? { sampleType: loc.subType } : {}) });
+            if (!isItem && v?.id !== r.subjectId) setPrep((p) => { const next = { ...p }; delete next[r.key]; return next; });
+            set(r.key, { subjectId: v?.id ?? null, ...(item?.supplier && !r.supplier ? { supplier: item.supplier } : {}) });
           }}
           renderInput={(p) => <TextField {...p} {...common} placeholder="Type to search" />} />
       );
@@ -186,7 +199,7 @@ export default function ReceiveDialog({ open, categories, md, onClose, onReceive
               <TableRow>
                 <TableCell>#</TableCell>
                 {columns.map((c) => <TableCell key={c.key} sx={{ minWidth: c.width }}>{c.header}{c.required ? " *" : ""}</TableCell>)}
-                <TableCell sx={{ minWidth: 160 }}>Tests</TableCell>
+                <TableCell sx={{ minWidth: 160 }}>{isItem ? "Tests" : "Locations (preparation)"}</TableCell>
                 <TableCell />
               </TableRow>
             </TableHead>
@@ -198,13 +211,19 @@ export default function ReceiveDialog({ open, categories, md, onClose, onReceive
                   <TableRow key={r.key}>
                     <TableCell sx={{ pt: "14px !important" }}>{i + 1}</TableCell>
                     {columns.map((c, ci) => <TableCell key={c.key}>{cell(r, i, c, ci)}</TableCell>)}
-                    <TableCell sx={{ pt: "12px !important" }}>
-                      {r.subjectId == null ? "" : shown == null ? "…" : shown.length === 0
+                    <TableCell sx={{ pt: "8px !important" }}>
+                      {!isItem ? (
+                        r.subjectId == null ? "" : (
+                          <Button size="small" variant={prep[r.key]?.limitConfigIds.length ? "contained" : "outlined"} onClick={() => setPrepFor(r.key)}>
+                            {prep[r.key]?.limitConfigIds.length ? `${prep[r.key].limitConfigIds.length} test(s) chosen` : "Choose locations"}
+                          </Button>
+                        )
+                      ) : r.subjectId == null ? "" : shown == null ? "…" : shown.length === 0
                         ? <Typography variant="caption" color="error">No tests set up — add them in Setup</Typography>
                         : <Typography variant="caption">{shown.map((t) => t.code).join(", ")}</Typography>}
                     </TableCell>
                     <TableCell sx={{ whiteSpace: "nowrap" }}>
-                      <Tooltip title="Copy row"><IconButton size="small" onClick={() => setRows((rs) => [...rs.slice(0, i + 1), { ...r, key: emptyDraft().key }, ...rs.slice(i + 1)])}><CopyIcon fontSize="small" /></IconButton></Tooltip>
+                      <Tooltip title="Copy row"><IconButton size="small" onClick={() => { const key = emptyDraft().key; if (prep[r.key]) setPrep((p) => ({ ...p, [key]: p[r.key] })); setRows((rs) => [...rs.slice(0, i + 1), { ...r, key }, ...rs.slice(i + 1)]); }}><CopyIcon fontSize="small" /></IconButton></Tooltip>
                       <Tooltip title="Remove row"><span><IconButton size="small" disabled={rows.length === 1} onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}><DeleteIcon fontSize="small" /></IconButton></span></Tooltip>
                     </TableCell>
                   </TableRow>
@@ -213,6 +232,11 @@ export default function ReceiveDialog({ open, categories, md, onClose, onReceive
             </TableBody>
           </Table>
         </Box>
+        {!isItem && (
+          <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
+            Choose the locations now to receive and prepare in one step, or leave them for later: the sample then waits as “Needs preparation”.
+          </Typography>
+        )}
         <Button startIcon={<AddIcon />} sx={{ mt: 1 }} disabled={rows.length >= 200}
           onClick={() => setRows((rs) => {
             const last = rs[rs.length - 1];
@@ -229,6 +253,15 @@ export default function ReceiveDialog({ open, categories, md, onClose, onReceive
           <Button variant="contained" onClick={submit} disabled={busy || filledCount === 0}>Receive {filledCount} sample(s)</Button>
         </Stack>
       </DialogActions>
+      {prepFor && (() => {
+        const row = rows.find((r) => r.key === prepFor);
+        if (!row?.subjectId) return null;
+        return (
+          <PrepareDialog open title={`Locations for row ${rows.indexOf(row) + 1} · ${options.find((o) => o.id === row.subjectId)?.label}`}
+            groupId={row.subjectId} category={category} initial={prep[prepFor]} saveLabel="Use these locations"
+            onClose={() => setPrepFor(null)} onSave={(p) => { setPrep((x) => ({ ...x, [prepFor]: p })); setPrepFor(null); }} />
+        );
+      })()}
     </Dialog>
   );
 }

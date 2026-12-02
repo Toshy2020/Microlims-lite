@@ -53,6 +53,10 @@ public static class ResultEndpoints
                 .Include(x => x.Results).ThenInclude(r => r.TestDef)
                 .Include(x => x.Results).ThenInclude(r => r.History)
                 .FirstOrDefault(x => x.Id == id) ?? throw new NotFoundException("Sample not found.");
+            // Pending tests show the limits that apply now (they are copied onto the result when it is entered).
+            var cfgIds = s.Results.Where(r => r.ReviewState == ReviewState.Pending && r.LimitConfigId != null).Select(r => r.LimitConfigId!.Value).ToList();
+            var cfgs = db.Limits.AsNoTracking().Where(l => cfgIds.Contains(l.Id)).ToDictionary(l => l.Id);
+            LimitConfig? Cfg(TestResult r) => r.ReviewState == ReviewState.Pending && r.LimitConfigId is { } c ? cfgs.GetValueOrDefault(c) : null;
             return new
             {
                 s.Id, s.SampleNo, s.Category, s.Item, s.Location, s.BatchLot, s.Supplier, s.SamplingPosition, s.SampleType,
@@ -65,7 +69,11 @@ public static class ResultEndpoints
                 {
                     r.Id, r.TestDefId, testCode = r.TestDef!.Code, testName = r.TestDef.Name, kind = r.TestDef.Kind,
                     r.LocationId, locationName = r.Location?.Name, locationDescription = r.Location?.Description, r.SampleType, r.Readings,
-                    r.RawValue, r.Status, r.AlertLimit, r.ActionLimit, r.SpecLimit, r.Unit, r.TestDate, r.ReadDate,
+                    r.RawValue, r.Status,
+                    alertLimit = Cfg(r)?.Alert ?? r.AlertLimit, actionLimit = Cfg(r)?.Action ?? r.ActionLimit, specLimit = Cfg(r)?.Spec ?? r.SpecLimit,
+                    unit = Cfg(r) is { } c && c.Unit.Length > 0 ? c.Unit
+                        : r.ReviewState == ReviewState.Pending ? ResultService.DefaultUnit(s.Category, r.SampleType, r.TestDef) : r.Unit,
+                    r.TestDate, r.ReadDate,
                     r.OrganismText, r.Analyst, r.EnteredAt, r.ReviewState, r.ReviewedBy, r.ReviewedAt,
                     history = r.History.OrderBy(h => h.At).ThenBy(h => h.Id),
                 }),

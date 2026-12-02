@@ -24,6 +24,7 @@ export const WORK_AREAS: { key: string; label: string; categories: Category[] }[
 export const areaFor = (c: Category) => WORK_AREAS.find((a) => a.categories.includes(c))!;
 
 export const SAMPLE_STATUSES: { value: SampleStatus; label: string; color: string; bg: string }[] = [
+  { value: "NeedsPreparation", label: "Needs preparation", color: "#9f1239", bg: "#ffe4e6" },
   { value: "Received", label: "Received", color: "#1e40af", bg: "#dbeafe" },
   { value: "InTesting", label: "In testing", color: "#6b21a8", bg: "#f3e8ff" },
   { value: "ResultsComplete", label: "Results complete", color: "#92400e", bg: "#fef3c7" },
@@ -45,9 +46,16 @@ export const LOCATION_LABELS: Record<string, { group: string; name: string; plur
   FinishedProduct: { group: "Code", name: "Product", plural: "Products" },
   RawMaterial: { group: "Code", name: "Material", plural: "Materials" },
   PackagingMaterial: { group: "Code", name: "Material", plural: "Materials" },
-  Water: { group: "System / location", name: "Sampling point", plural: "Water points" },
+  Water: { group: "Water system", name: "Sampling point", plural: "Water points" },
   EnvironmentalMonitoring: { group: "Department", name: "Room", plural: "EM rooms" },
   AfterCleaning: { group: "Machine", name: "Part", plural: "Machine parts" },
+};
+
+/** Plural for groups, per category. */
+export const GROUP_LABELS: Record<string, { one: string; many: string }> = {
+  Water: { one: "Water system", many: "Water systems" },
+  EnvironmentalMonitoring: { one: "Department", many: "Departments" },
+  AfterCleaning: { one: "Machine", many: "Machines" },
 };
 
 export const EM_SAMPLE_TYPES = [

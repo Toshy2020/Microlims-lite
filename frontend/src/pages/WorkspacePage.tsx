@@ -7,10 +7,10 @@ import {
 import AddIcon from "@mui/icons-material/Add";
 import { api } from "../lib/api";
 import type { Page, PendingRow, ResultStatus, SampleFilter, SampleRow } from "../lib/types";
-import { LOCATION_LABELS, SAMPLE_STATUSES, WORK_AREAS, categoryShort, fmtDateTime, isoDate, sampleTypeLabel, usesItem } from "../lib/format";
+import { GROUP_LABELS, LOCATION_LABELS, SAMPLE_STATUSES, WORK_AREAS, categoryShort, fmtDateTime, isoDate, sampleTypeLabel, usesItem } from "../lib/format";
 import { PageCard, PageHeader, SampleStatusChip, StatusChip, useMasterData } from "../components/common";
 import ReceiveDialog from "../components/ReceiveDialog";
-import SampleDialog, { ResultValueInput } from "../components/SampleDialog";
+import SampleDialog, { LivePreview, ResultValueInput, toEntry } from "../components/SampleDialog";
 
 type Tile = { key: string; label: string; filter: Partial<SampleFilter>; count: (c: Record<string, number>) => number };
 const TILES: Tile[] = [
@@ -84,7 +84,7 @@ export default function WorkspacePage() {
           const active = tab === "register" && tile === t.key;
           const status = SAMPLE_STATUSES.find((s) => s.value === t.key);
           return (
-            <Grid key={t.key} size={{ xs: 6, sm: 4, md: 12 / 7 }}>
+            <Grid key={t.key} size={{ xs: 6, sm: 3, md: 1.5 }}>
               <Paper onClick={() => { setTab("register"); setTile(t.key); setPage(0); }}
                 sx={{ p: 1.5, cursor: "pointer", height: "100%", borderColor: active ? "primary.main" : undefined, borderWidth: active ? 2 : 1, bgcolor: active ? "rgba(92,20,119,.04)" : undefined }}>
                 <Typography variant="caption" color="text.secondary" sx={{ display: "block", fontWeight: 600 }}>{t.label}</Typography>
@@ -109,7 +109,7 @@ export default function WorkspacePage() {
           </Grid>
           {isLocationArea && (
             <Grid size={{ xs: 6, md: 3 }}>
-              <TextField select fullWidth label={LOCATION_LABELS[area.categories[0]].group} value={group} onChange={(e) => { setGroup(e.target.value); setPage(0); }}>
+              <TextField select fullWidth label={GROUP_LABELS[area.categories[0]].one} value={group} onChange={(e) => { setGroup(e.target.value); setPage(0); }}>
                 <MenuItem value="">All</MenuItem>
                 {groups.map((g) => <MenuItem key={g} value={g}>{g}</MenuItem>)}
               </TextField>
@@ -133,8 +133,8 @@ export default function WorkspacePage() {
                   <TableCell>Sample ID</TableCell>
                   <TableCell>Received</TableCell>
                   {area.categories.length > 1 && <TableCell>Type</TableCell>}
-                  <TableCell>{isLocationArea ? LOCATION_LABELS[area.categories[0]].name : "Item"}</TableCell>
-                  <TableCell>{isLocationArea ? "Position / type" : "Batch / lot"}</TableCell>
+                  <TableCell>{isLocationArea ? GROUP_LABELS[area.categories[0]].one : "Item"}</TableCell>
+                  <TableCell>{isLocationArea ? LOCATION_LABELS[area.categories[0]].plural : "Batch / lot"}</TableCell>
                   <TableCell>Control no.</TableCell>
                   <TableCell>Cause</TableCell>
                   <TableCell>Sampled</TableCell>
@@ -149,13 +149,13 @@ export default function WorkspacePage() {
                     <TableCell><b>{r.sampleNo}</b></TableCell>
                     <TableCell>{fmtDateTime(r.receivedAt)}<Typography variant="caption" color="text.secondary"> · {r.receivedBy}</Typography></TableCell>
                     {area.categories.length > 1 && <TableCell>{categoryShort(r.category)}</TableCell>}
-                    <TableCell>{place(r, isLocationArea)}</TableCell>
-                    <TableCell>{isLocationArea ? [r.samplingPosition, r.sampleType && sampleTypeLabel(r.sampleType)].filter(Boolean).join(" · ") : r.batchLot}</TableCell>
+                    <TableCell>{r.subject}</TableCell>
+                    <TableCell>{isLocationArea ? (r.status === "NeedsPreparation" ? "to choose" : r.locations) : r.batchLot}</TableCell>
                     <TableCell>{r.controlNumber}</TableCell>
                     <TableCell>{r.causeOfTesting}</TableCell>
                     <TableCell>{fmtDateTime(r.sampledAt)}</TableCell>
                     <TableCell title={r.testCodes}>
-                      <Chip size="small" variant="outlined" label={`${r.entered}/${r.tests} entered`} color={r.entered === r.tests ? "success" : "default"} />
+                      {r.tests > 0 && <Chip size="small" variant="outlined" label={`${r.entered}/${r.tests} entered`} color={r.entered === r.tests ? "success" : "default"} />}
                     </TableCell>
                     <TableCell sx={{ color: r.excursions ? "error.main" : undefined, fontWeight: r.excursions ? 700 : undefined }}>{r.excursions || ""}</TableCell>
                     <TableCell><SampleStatusChip status={r.status} /></TableCell>
@@ -189,8 +189,6 @@ export default function WorkspacePage() {
   );
 }
 
-const place = (r: { group: string; subject: string }, isLocation: boolean) =>
-  isLocation && r.group && r.group !== r.subject ? `${r.group} / ${r.subject}` : r.subject;
 
 /** Every test waiting for a result in the area, one row each: type down the column, Enter moves down. */
 function PendingGrid({ filter, isLocationArea, reloadKey, onSaved, onOpen }: {
@@ -218,7 +216,7 @@ function PendingGrid({ filter, isLocationArea, reloadKey, onSaved, onOpen }: {
     setBusy(true);
     try {
       const res = await api.post<{ sampleNo: string; code: string; rawValue: string; status: ResultStatus }[]>("/api/results/enter", {
-        entries: filled.map((r) => ({ resultId: r.resultId, rawValue: values[r.resultId], testDate: dates.testDate || null, readDate: dates.readDate || null })),
+        entries: filled.map((r) => toEntry(r.resultId, values[r.resultId], r.kind, r.locationId != null, { testDate: dates.testDate || null, readDate: dates.readDate || null })),
       });
       setSaved(res);
       onSaved(res.length);
@@ -265,7 +263,8 @@ function PendingGrid({ filter, isLocationArea, reloadKey, onSaved, onOpen }: {
       ) : (
         <>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-            Type each result and press <b>Enter</b> to move down. Leave blank to skip. Counts accept numbers, “&lt;1” or “TNTC”.
+            Type each result and press <b>Enter</b> to move down. Leave blank to skip.
+            {isLocationArea ? <> For counts, type the plate readings separated by commas (e.g. “12, 15”): the average is the result, “&lt;1” below 1 for EM and After Cleaning.</> : <> Counts accept numbers, “&lt;1” or “TNTC”.</>}
           </Typography>
           <Box sx={{ overflowX: "auto" }}>
             <Table size="small" sx={{ "& td": { whiteSpace: "nowrap" } }}>
@@ -273,11 +272,12 @@ function PendingGrid({ filter, isLocationArea, reloadKey, onSaved, onOpen }: {
                 <TableRow>
                   <TableCell>Sample ID</TableCell>
                   <TableCell>{isLocationArea ? "Location" : "Item / batch"}</TableCell>
-                  {isLocationArea && <TableCell>Position / type</TableCell>}
+                  {isLocationArea && <TableCell>{GROUP_LABELS[filter.categories?.[0] ?? "Water"].one} / type</TableCell>}
                   <TableCell>Sampled</TableCell>
                   <TableCell>Test</TableCell>
                   <TableCell>Limits</TableCell>
                   <TableCell>Result</TableCell>
+                  <TableCell>Average / flag</TableCell>
                   <TableCell>Unit</TableCell>
                 </TableRow>
               </TableHead>
@@ -285,15 +285,16 @@ function PendingGrid({ filter, isLocationArea, reloadKey, onSaved, onOpen }: {
                 {shown.map((r, i) => (
                   <TableRow key={r.resultId} sx={{ bgcolor: values[r.resultId] ? "rgba(42,120,214,.05)" : undefined }}>
                     <TableCell><Button size="small" sx={{ p: 0, minWidth: 0 }} onClick={() => onOpen(r.sampleId)}>{r.sampleNo}</Button></TableCell>
-                    <TableCell><b>{place(r, isLocationArea)}</b></TableCell>
-                    {isLocationArea && <TableCell>{[r.samplingPosition, r.sampleType && sampleTypeLabel(r.sampleType)].filter(Boolean).join(" · ")}</TableCell>}
+                    <TableCell><b>{r.subject}</b>{isLocationArea && r.description && r.description !== r.subject ? <Typography variant="caption" color="text.secondary"> · {r.description}</Typography> : null}</TableCell>
+                    {isLocationArea && <TableCell>{[r.group, r.sampleType && sampleTypeLabel(r.sampleType)].filter(Boolean).join(" · ")}</TableCell>}
                     <TableCell>{fmtDateTime(r.sampledAt)}</TableCell>
                     <TableCell>{r.testCode}</TableCell>
                     <TableCell><Typography variant="caption">{limits(r)}</Typography></TableCell>
                     <TableCell>
                       <ResultValueInput kind={r.kind} value={values[r.resultId] ?? ""} onChange={(v) => setValues((x) => ({ ...x, [r.resultId]: v }))}
-                        inputRef={(el) => { inputs.current[i] = el; }} onEnter={() => inputs.current[i + 1]?.focus()} />
+                        monitoring={r.locationId != null} inputRef={(el) => { inputs.current[i] = el; }} onEnter={() => inputs.current[i + 1]?.focus()} />
                     </TableCell>
+                    <TableCell><LivePreview value={values[r.resultId] ?? ""} kind={r.kind} category={r.category} monitoring={r.locationId != null} alert={r.alert} action={r.action} spec={r.spec} /></TableCell>
                     <TableCell>{r.unit}</TableCell>
                   </TableRow>
                 ))}

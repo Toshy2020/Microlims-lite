@@ -9,6 +9,8 @@ import type { Category, HistoryEntry, Item, Location, ResultKind, ResultStatus, 
 import { EM_SAMPLE_TYPES, categoryLabel, fmtDate, fmtDateTime, isoDate, isoDateTime, sampleTypeLabel, statusInfo, usesItem } from "../lib/format";
 import { useAuth } from "../auth";
 import { SampleStatusChip, StatusChip, useLookups } from "./common";
+import { PrepareDialog } from "./PrepareChecklist";
+import { parseReadings, previewStatus, reportedAverage } from "../lib/readings";
 
 interface SampleEventEntry { id: number; at: string; by: string; action: string; details: string }
 
@@ -39,31 +41,38 @@ interface SampleDetail {
   previousBatch: string;
   cleaningTechniques: string;
   voidReason: string;
+  group: { id: number; name: string; grade: string } | null;
+  prepared: boolean;
+  storageCondition: string;
+  storageHours: number | null;
   events: SampleEventEntry[];
   results: {
     id: number; testCode: string; testName: string; kind: ResultKind; rawValue: string; status: ResultStatus;
     alertLimit: string; actionLimit: string; specLimit: string; unit: string; testDate: string | null; readDate: string | null;
     organismText: string; analyst: string; reviewState: ReviewState; reviewedBy: string; reviewedAt: string | null;
+    locationId: number | null; locationName: string | null; locationDescription: string | null; sampleType: string; readings: string;
     history: HistoryEntry[];
   }[];
 }
 type Result = SampleDetail["results"][number];
 
 /** Result entry box shared by the sample panel and the grid. */
-export function ResultValueInput({ kind, value, onChange, inputRef, onEnter, label }: {
+export function ResultValueInput({ kind, value, onChange, inputRef, onEnter, label, monitoring }: {
   kind: ResultKind; value: string; onChange: (v: string) => void; label?: string;
   inputRef?: (el: HTMLInputElement | null) => void; onEnter?: () => void;
+  /** Water / EM / After Cleaning location: plate readings, Absent / Detected. */
+  monitoring?: boolean;
 }) {
   if (kind === "PresenceAbsence")
     return (
       <TextField select label={label} value={value} onChange={(e) => onChange(e.target.value)} sx={{ minWidth: 130 }} inputRef={inputRef}>
         <MenuItem value="">–</MenuItem>
         <MenuItem value="Absent">Absent</MenuItem>
-        <MenuItem value="Present">Present</MenuItem>
+        <MenuItem value={monitoring ? "Detected" : "Present"}>{monitoring ? "Detected" : "Present"}</MenuItem>
       </TextField>
     );
   return (
-    <TextField label={label} value={value} onChange={(e) => onChange(e.target.value)} placeholder="e.g. 3, <1, TNTC" sx={{ width: 140 }}
+    <TextField label={label} value={value} onChange={(e) => onChange(e.target.value)} placeholder={monitoring ? "plates e.g. 12, 15" : "e.g. 3, <1, TNTC"} sx={{ width: monitoring ? 170 : 140 }}
       inputRef={inputRef} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); onEnter?.(); } }} />
   );
 }
@@ -80,6 +89,7 @@ export default function SampleDialog({ sampleId, onClose, onChanged }: { sampleI
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [voidOpen, setVoidOpen] = useState(false);
   const [voidReason, setVoidReason] = useState("");
+  const [prepareOpen, setPrepareOpen] = useState(false);
   const [error, setError] = useState("");
 
   const load = useCallback(() => {
@@ -103,15 +113,15 @@ export default function SampleDialog({ sampleId, onClose, onChanged }: { sampleI
   const enterPending = () =>
     run(async () => {
       await api.post("/api/results/enter", {
-        entries: pending.map((r) => ({
-          resultId: r.id, rawValue: drafts[r.id]?.value ?? "", organismText: drafts[r.id]?.organism ?? "",
-          testDate: dates.testDate || null, readDate: dates.readDate || null,
+        entries: pending.map((r) => toEntry(r.id, drafts[r.id]?.value ?? "", r.kind, r.locationId != null, {
+          organismText: drafts[r.id]?.organism ?? "", testDate: dates.testDate || null, readDate: dates.readDate || null,
         })),
       });
       setDrafts({});
     });
 
-  const subject = s?.item ? `${s.item.name} (${s.item.code})` : s?.location ? `${s.location.group} / ${s.location.name}` : "";
+  const subject = s?.item ? `${s.item.name} (${s.item.code})` : s?.group ? s.group.name : s?.location ? `${s.location.group} / ${s.location.name}` : "";
+  const isMonitoring = !!s && !usesItem(s.category);
   const history = [
     ...(s?.results ?? []).flatMap((r) => r.history.map((h) => ({ key: `h${h.id}`, at: h.at, by: h.by, test: r.testCode,
       what: `${h.action}${h.field ? ` ${h.field}` : ""}${h.oldValue || h.newValue ? `: ${histValue(h.field, h.oldValue)} → ${histValue(h.field, h.newValue)}` : ""}`, reason: h.reason }))),
@@ -131,7 +141,8 @@ export default function SampleDialog({ sampleId, onClose, onChanged }: { sampleI
           <>
             <Grid container spacing={2} sx={{ mb: 2 }}>
               <Info label="Category" value={categoryLabel(s.category)} />
-              <Info label={s.item ? "Item" : "Location"} value={subject} />
+              <Info label={s.item ? "Item" : s.category === "Water" ? "Water system" : s.category === "EnvironmentalMonitoring" ? "Department" : s.category === "AfterCleaning" ? "Machine" : "Location"} value={subject} />
+              {s.storageCondition && <Info label="Storage" value={`${s.storageCondition === "Refrigerator" ? "Refrigerator" : "Room temperature"}${s.storageHours != null ? `, ${s.storageHours} h` : ""}`} />}
               {s.location?.grade && <Info label="Grade" value={s.location.grade} />}
               {s.batchLot && <Info label="Batch / Lot" value={s.batchLot} />}
               {s.controlNumber && <Info label="Control no." value={s.controlNumber} />}
@@ -150,6 +161,12 @@ export default function SampleDialog({ sampleId, onClose, onChanged }: { sampleI
               {s.comments && <Info label="Comments" value={s.comments} wide />}
             </Grid>
 
+            {s.status === "NeedsPreparation" && (
+              <Alert severity="info" sx={{ mb: 2 }} action={<Button color="inherit" variant="outlined" size="small" onClick={() => setPrepareOpen(true)}>Prepare</Button>}>
+                This sample needs preparation: choose the {s.category === "Water" ? "sampling points (and storage)" : s.category === "EnvironmentalMonitoring" ? "rooms" : "machine parts"} it covers.
+              </Alert>
+            )}
+
             {pending.length > 0 && !isVoid && (
               <Box sx={{ mb: 2, p: 2, bgcolor: "rgba(42,120,214,.05)", borderRadius: 1, border: "1px solid #dbeafe" }}>
                 <Stack direction={{ xs: "column", md: "row" }} spacing={1.5} sx={{ mb: 1, alignItems: { md: "center" }, justifyContent: "space-between" }}>
@@ -160,16 +177,18 @@ export default function SampleDialog({ sampleId, onClose, onChanged }: { sampleI
                   </Stack>
                 </Stack>
                 <Box sx={{ overflowX: "auto" }}><Table size="small">
-                  <TableHead><TableRow><TableCell>Test</TableCell><TableCell>Result</TableCell><TableCell>Unit</TableCell><TableCell>Organism (if identified)</TableCell></TableRow></TableHead>
+                  <TableHead><TableRow>{isMonitoring && <TableCell>Location</TableCell>}<TableCell>Test</TableCell><TableCell>Limits</TableCell><TableCell>Result</TableCell><TableCell>Average / flag</TableCell><TableCell>Organism (if identified)</TableCell></TableRow></TableHead>
                   <TableBody>
                     {pending.map((r) => (
                       <TableRow key={r.id}>
-                        <TableCell><b>{r.testCode}</b><br /><Typography variant="caption" color="text.secondary">{r.testName}</Typography></TableCell>
+                        {isMonitoring && <TableCell><b>{r.locationName}</b>{r.locationDescription ? <Typography variant="caption" color="text.secondary"> · {r.locationDescription}</Typography> : null}</TableCell>}
+                        <TableCell><b>{r.testCode}</b>{r.sampleType ? <Typography variant="caption" color="text.secondary"> · {sampleTypeLabel(r.sampleType)}</Typography> : null}</TableCell>
+                        <TableCell><Typography variant="caption">{[r.alertLimit, r.actionLimit, r.specLimit].some(Boolean) ? [r.alertLimit, r.actionLimit, r.specLimit].map((x) => x || "–").join(" / ") : "see Setup"}</Typography></TableCell>
                         <TableCell>
-                          <ResultValueInput kind={r.kind} value={drafts[r.id]?.value ?? ""}
+                          <ResultValueInput kind={r.kind} value={drafts[r.id]?.value ?? ""} monitoring={r.locationId != null}
                             onChange={(v) => setDrafts((d) => ({ ...d, [r.id]: { value: v, organism: d[r.id]?.organism ?? "" } }))} />
                         </TableCell>
-                        <TableCell>{r.unit}</TableCell>
+                        <TableCell><LivePreview value={drafts[r.id]?.value ?? ""} kind={r.kind} category={s.category} monitoring={r.locationId != null} alert={r.alertLimit} action={r.actionLimit} spec={r.specLimit} /></TableCell>
                         <TableCell>
                           <TextField value={drafts[r.id]?.organism ?? ""} sx={{ minWidth: 200 }}
                             onChange={(e) => setDrafts((d) => ({ ...d, [r.id]: { value: d[r.id]?.value ?? "", organism: e.target.value } }))} />
@@ -188,7 +207,7 @@ export default function SampleDialog({ sampleId, onClose, onChanged }: { sampleI
               <Box sx={{ overflowX: "auto" }}><Table size="small">
                 <TableHead>
                   <TableRow>
-                    <TableCell>Test</TableCell><TableCell>Result</TableCell><TableCell>Limits (alert / action / spec)</TableCell>
+                    {isMonitoring && <TableCell>Location</TableCell>}<TableCell>Test</TableCell><TableCell>Result</TableCell><TableCell>Limits (alert / action / spec)</TableCell>
                     <TableCell>Flag</TableCell><TableCell>Organism</TableCell><TableCell>Test / read date</TableCell>
                     <TableCell>Analyst</TableCell><TableCell>Review</TableCell><TableCell />
                   </TableRow>
@@ -196,8 +215,9 @@ export default function SampleDialog({ sampleId, onClose, onChanged }: { sampleI
                 <TableBody>
                   {done.map((r) => (
                     <TableRow key={r.id}>
-                      <TableCell><b>{r.testCode}</b><br /><Typography variant="caption" color="text.secondary">{r.testName}</Typography></TableCell>
-                      <TableCell><b>{r.rawValue}</b> {r.unit}</TableCell>
+                      {isMonitoring && <TableCell><b>{r.locationName}</b></TableCell>}
+                      <TableCell><b>{r.testCode}</b><br /><Typography variant="caption" color="text.secondary">{r.sampleType ? sampleTypeLabel(r.sampleType) : r.testName}</Typography></TableCell>
+                      <TableCell><b>{r.rawValue}</b> {r.unit}{r.readings ? <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>plates {r.readings.replace(/;/g, ", ")}</Typography> : null}</TableCell>
                       <TableCell>{[r.alertLimit, r.actionLimit, r.specLimit].map((x) => x || "–").join(" / ")}</TableCell>
                       <TableCell><StatusChip status={r.status} /></TableCell>
                       <TableCell>{r.organismText}</TableCell>
@@ -261,6 +281,15 @@ export default function SampleDialog({ sampleId, onClose, onChanged }: { sampleI
       {s && detailsOpen && (
         <EditDetailsDialog sample={s} onClose={() => setDetailsOpen(false)}
           onSave={async (body) => { if (await run(() => api.put(`/api/samples/${s.id}`, body))) setDetailsOpen(false); }} error={error} />
+      )}
+      {s?.group && (
+        <PrepareDialog open={prepareOpen} title={`Prepare ${s.sampleNo} · ${s.group.name}`} groupId={s.group.id} category={s.category} saveLabel="Prepare" error={error}
+          onClose={() => setPrepareOpen(false)}
+          onSave={async (p) => {
+            if (await run(() => api.post(`/api/samples/${s.id}/prepare`, {
+              limitConfigIds: p.limitConfigIds, storageCondition: p.storageCondition || null, storageHours: p.storageHours ? Number(p.storageHours) : null,
+            }))) setPrepareOpen(false);
+          }} />
       )}
       <Dialog open={voidOpen} onClose={() => setVoidOpen(false)} maxWidth="xs" fullWidth>
         <DialogTitle>Void sample {s?.sampleNo}?</DialogTitle>
@@ -352,6 +381,30 @@ function EditDetailsDialog({ sample: s, onClose, onSave, error }: {
         })}>Save</Button>
       </DialogActions>
     </Dialog>
+  );
+}
+
+/** Monitoring counts are sent as plate readings (averaged by the server); anything else as typed. */
+export function toEntry(resultId: number, text: string, kind: ResultKind, monitoring: boolean, extra: Record<string, unknown> = {}) {
+  const readings = monitoring && kind === "Count" ? parseReadings(text) : null;
+  return readings ? { resultId, readings, ...extra } : { resultId, rawValue: text, ...extra };
+}
+
+/** Live average and flag while typing (preview only; the server's flag is the one saved). */
+export function LivePreview({ value, kind, category, monitoring, alert = "", action = "", spec = "" }: {
+  value: string; kind: ResultKind; category: Category; monitoring: boolean; alert?: string; action?: string; spec?: string;
+}) {
+  if (kind !== "Count" || !monitoring || !value.trim()) return null;
+  const readings = parseReadings(value);
+  if (!readings) return <Typography variant="caption" color="text.secondary">{value.trim().toUpperCase() === "TNTC" ? "TNTC" : "—"}</Typography>;
+  const { average, reported } = reportedAverage(readings, category);
+  const showFlag = alert || action || spec;
+  return (
+    <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+      <Typography variant="body2" sx={{ fontWeight: 700 }}>{reported}</Typography>
+      {readings.length > 1 && <Typography variant="caption" color="text.secondary">avg {average.toFixed(1)}</Typography>}
+      {showFlag && <StatusChip status={previewStatus(average, alert, action, spec)} />}
+    </Stack>
   );
 }
 

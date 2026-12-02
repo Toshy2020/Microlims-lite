@@ -47,6 +47,36 @@ Everything is in **one file**: `data\microlims-lite.db` next to the program.
 | `DataDirectory` | `data` next to the exe | Folder holding the database |
 | `Backup:Folder` | *(empty = off)* | Folder for the automatic daily backup |
 | `Backup:Keep` | `30` | Number of daily backups to keep |
+| `SetupKey` | *(empty)* | If set, required to create the first supervisor account (use on public servers) |
+| `BehindProxy` | `false` | Set `true` behind an HTTPS proxy / cloud host (the Docker image does) |
+| `LoginAttemptsPerMinute` | `10` | Login attempts allowed per address per minute |
+
+---
+
+## Put it online (access from home and phone)
+
+The repository includes a `Dockerfile` and a Render Blueprint (`render.yaml`), so it can run on [Render](https://render.com) with HTTPS and a persistent disk.
+
+1. In Render: **New + → Blueprint**, connect GitHub and choose this repository, then **Apply**.
+   It creates the `microlims-lite` web service (Starter plan) with a 1 GB disk mounted at `/data`. That is about US$7.25 a month in total; check Render's current pricing.
+2. Wait for the first deploy to finish (about 5 minutes), then open the `https://microlims-lite-….onrender.com` address Render shows.
+3. In Render → the service → **Environment**, copy the value of **`SetupKey`**. On the website, create the first supervisor account and paste that key when asked. Nobody without the key can claim the site before you do.
+4. On a phone, open the address and choose **Add to Home Screen** to get an app icon.
+
+Every push to `main` redeploys automatically. The database and login keys live on the disk, so they survive redeploys and restarts.
+
+**Backups when online:** Render snapshots the disk daily. The app also writes a daily copy to `/data/backups`, which is on the same disk, so also use *Setup → Download backup* regularly and keep that copy somewhere else.
+
+**Moving data between the lab PC and the online version:** download a backup from one, then stop the other and replace its `microlims-lite.db` with it. On Render that means using the Shell tab, or ask for an upload feature.
+
+**Security when online:**
+- The first account needs the setup key.
+- Passwords must be at least 8 characters.
+- Logins are limited to 10 attempts a minute per address.
+- Cookies are HTTPS-only.
+- Agree with QA / IT that results may be stored outside the company network.
+
+The same image runs on any Docker host (Railway, Fly.io, Azure App Service, a company server): mount a persistent volume at `/data`, and set `SetupKey` and optionally `PORT`.
 
 ---
 

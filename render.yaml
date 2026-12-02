@@ -1,0 +1,21 @@
+# Render Blueprint: https://render.com/docs/blueprint-spec
+# In Render: New + → Blueprint → pick this repository → Apply.
+services:
+  - type: web
+    name: microlims-lite
+    runtime: docker
+    plan: starter          # a persistent disk needs a paid instance
+    region: frankfurt      # change to the region closest to the lab
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: SetupKey      # needed once, to create the first supervisor account
+        generateValue: true
+      - key: Backup__Folder
+        value: /data/backups
+      - key: Backup__Keep
+        value: "30"
+    disk:
+      name: microlims-data
+      mountPath: /data
+      sizeGB: 1

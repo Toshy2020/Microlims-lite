@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Alert, Button, Table, TableBody, TableCell, TableHead, TableRow } from "@mui/material";
+import { Box, Alert, Button, Table, TableBody, TableCell, TableHead, TableRow } from "@mui/material";
 import ImageIcon from "@mui/icons-material/ImageOutlined";
 import DownloadIcon from "@mui/icons-material/FileDownloadOutlined";
 import PictureAsPdfIcon from "@mui/icons-material/PictureAsPdfOutlined";
@@ -106,7 +106,7 @@ export default function TrendsPage() {
       </PageCard>
       {series && series.length > 0 && (
         <PageCard title="Summary">
-          <Table size="small">
+          <Box sx={{ overflowX: "auto" }}><Table size="small">
             <TableHead>
               <TableRow>
                 <TableCell>Item / Location</TableCell><TableCell align="right">Results</TableCell><TableCell align="right">Mean</TableCell>
@@ -132,7 +132,7 @@ export default function TrendsPage() {
                 );
               })}
             </TableBody>
-          </Table>
+          </Table></Box>
         </PageCard>
       )}
     </>

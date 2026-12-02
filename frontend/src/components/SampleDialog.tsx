@@ -96,7 +96,7 @@ export default function SampleDialog({ sampleId, onClose, onChanged }: { sampleI
               <Info label="Entered by" value={s.createdBy} />
               {s.comments && <Info label="Comments" value={s.comments} wide />}
             </Grid>
-            <Table size="small">
+            <Box sx={{ overflowX: "auto" }}><Table size="small">
               <TableHead>
                 <TableRow>
                   <TableCell>Test</TableCell><TableCell>Result</TableCell><TableCell>Limits (alert / action / spec)</TableCell>
@@ -121,7 +121,7 @@ export default function SampleDialog({ sampleId, onClose, onChanged }: { sampleI
                   </TableRow>
                 ))}
               </TableBody>
-            </Table>
+            </Table></Box>
 
             {editing && (
               <Box sx={{ mt: 2, p: 2, bgcolor: "#f9fafb", borderRadius: 1, border: "1px solid #e5e7eb" }}>
@@ -145,7 +145,7 @@ export default function SampleDialog({ sampleId, onClose, onChanged }: { sampleI
             )}
 
             <Typography variant="subtitle1" sx={{ mt: 3, mb: 1 }}>Change history</Typography>
-            <Table size="small">
+            <Box sx={{ overflowX: "auto" }}><Table size="small">
               <TableHead><TableRow><TableCell>When</TableCell><TableCell>Who</TableCell><TableCell>Test</TableCell><TableCell>What</TableCell><TableCell>Reason</TableCell></TableRow></TableHead>
               <TableBody>
                 {history.map((h) => (
@@ -158,7 +158,7 @@ export default function SampleDialog({ sampleId, onClose, onChanged }: { sampleI
                   </TableRow>
                 ))}
               </TableBody>
-            </Table>
+            </Table></Box>
           </>
         )}
       </DialogContent>

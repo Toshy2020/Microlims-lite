@@ -73,7 +73,7 @@ export default function DashboardPage() {
                 {d.latestExcursions.length === 0 ? (
                   <Typography color="text.secondary" sx={{ py: 4, textAlign: "center" }}>No excursions in the last six months.</Typography>
                 ) : (
-                  <Table size="small">
+                  <Box sx={{ overflowX: "auto" }}><Table size="small">
                     <TableHead><TableRow><TableCell>Sampled</TableCell><TableCell>Where</TableCell><TableCell>Test</TableCell><TableCell>Result</TableCell><TableCell>Flag</TableCell></TableRow></TableHead>
                     <TableBody>
                       {d.latestExcursions.map((r) => (
@@ -86,7 +86,7 @@ export default function DashboardPage() {
                         </TableRow>
                       ))}
                     </TableBody>
-                  </Table>
+                  </Table></Box>
                 )}
               </PageCard>
             </Grid>

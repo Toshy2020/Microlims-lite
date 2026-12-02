@@ -7,7 +7,7 @@ using MicroLimsLite.Core;
 namespace MicroLimsLite.Api;
 
 public record LoginRequest(string Username, string Password);
-public record FirstUserRequest(string Username, string DisplayName, string Password);
+public record FirstUserRequest(string Username, string DisplayName, string Password, string? SetupKey = null);
 
 public static class AuthEndpoints
 {
@@ -15,18 +15,25 @@ public static class AuthEndpoints
 
     public static string Hash(User u, string password)
     {
-        if (string.IsNullOrWhiteSpace(password) || password.Length < 6)
-            throw new ValidationException("Password must be at least 6 characters.");
+        if (string.IsNullOrWhiteSpace(password) || password.Length < 8)
+            throw new ValidationException("Password must be at least 8 characters.");
         return Hasher.HashPassword(u, password);
     }
 
     public static void MapAuthEndpoints(this WebApplication app)
     {
-        app.MapGet("/api/setup/status", (LabDbContext db) => new { needsFirstUser = !db.Users.Any() });
+        app.MapGet("/api/setup/status", (LabDbContext db, IConfiguration config) =>
+            new { needsFirstUser = !db.Users.Any(), setupKeyRequired = !string.IsNullOrEmpty(config["SetupKey"]) });
 
-        app.MapPost("/api/setup/first-user", async (FirstUserRequest req, LabDbContext db, HttpContext ctx) =>
+        app.MapPost("/api/setup/first-user", async (FirstUserRequest req, LabDbContext db, HttpContext ctx, IConfiguration config) =>
         {
             if (db.Users.Any()) throw new ForbiddenException("Setup has already been completed.");
+            // On a public server, only someone holding the setup key (set by the host admin) can create the first account.
+            var setupKey = config["SetupKey"];
+            if (!string.IsNullOrEmpty(setupKey) &&
+                !System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
+                    System.Text.Encoding.UTF8.GetBytes(setupKey), System.Text.Encoding.UTF8.GetBytes(req.SetupKey ?? "")))
+                throw new ForbiddenException("The setup key is wrong.");
             if (string.IsNullOrWhiteSpace(req.Username)) throw new ValidationException("Username is required.");
             var user = new User
             {
@@ -39,7 +46,7 @@ public static class AuthEndpoints
             db.SaveChanges();
             await SignIn(ctx, user);
             return Results.Ok(Me(user));
-        });
+        }).RequireRateLimiting("login");
 
         app.MapPost("/api/auth/login", async (LoginRequest req, LabDbContext db, HttpContext ctx) =>
         {
@@ -49,7 +56,7 @@ public static class AuthEndpoints
                 return Results.Json(new { error = "Wrong username or password." }, statusCode: 401);
             await SignIn(ctx, user);
             return Results.Ok(Me(user));
-        });
+        }).RequireRateLimiting("login");
 
         app.MapPost("/api/auth/logout", async (HttpContext ctx) =>
         {
@@ -71,7 +78,7 @@ public static class AuthEndpoints
             user.PasswordHash = Hash(user, req.NewPassword);
             db.SaveChanges();
             return Results.Ok();
-        }).RequireAuthorization();
+        }).RequireAuthorization().RequireRateLimiting("login");
     }
 
     private static object Me(User u) => new { u.Username, u.DisplayName, role = u.Role.ToString() };

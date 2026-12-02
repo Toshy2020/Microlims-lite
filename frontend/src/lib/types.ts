@@ -1,7 +1,69 @@
-export type Category = "FinishedProduct" | "RawMaterial" | "Water" | "EnvironmentalMonitoring" | "AfterCleaning";
+export type Category = "FinishedProduct" | "RawMaterial" | "PackagingMaterial" | "Water" | "EnvironmentalMonitoring" | "AfterCleaning";
 export type ResultStatus = "WithinLimits" | "AlertLimitExceeded" | "ActionLimitExceeded" | "OutOfSpecification" | "LimitsNotConfigured";
 export type ResultKind = "Count" | "PresenceAbsence";
-export type ReviewState = "Entered" | "Reviewed";
+export type ReviewState = "Pending" | "Entered" | "Reviewed";
+export type SampleStatus = "Received" | "InTesting" | "ResultsComplete" | "Reviewed" | "Void";
+
+export interface LookupItem {
+  id: number;
+  listKey: string;
+  name: string;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export interface SampleRow {
+  id: number;
+  sampleNo: string;
+  category: Category;
+  subject: string;
+  group: string;
+  grade: string;
+  batchLot: string;
+  controlNumber: string;
+  causeOfTesting: string;
+  samplingPosition: string;
+  sampleType: string;
+  sampledAt: string;
+  receivedAt: string;
+  receivedBy: string;
+  status: SampleStatus;
+  tests: number;
+  entered: number;
+  reviewed: number;
+  excursions: number;
+  testCodes: string;
+}
+
+export interface PendingRow {
+  resultId: number;
+  sampleId: number;
+  sampleNo: string;
+  category: Category;
+  subject: string;
+  group: string;
+  grade: string;
+  samplingPosition: string;
+  sampleType: string;
+  sampledAt: string;
+  testDefId: number;
+  testCode: string;
+  kind: ResultKind;
+  unit: string;
+  alert: string;
+  action: string;
+  spec: string;
+}
+
+export interface SampleFilter {
+  categories?: Category[];
+  status?: SampleStatus;
+  openOnly?: boolean;
+  q?: string;
+  group?: string;
+  from?: string;
+  to?: string;
+}
 export type Role = "Analyst" | "Supervisor";
 
 export interface Me {
@@ -26,6 +88,8 @@ export interface Item {
   code: string;
   sopNumber: string;
   supplier: string;
+  minSampleQuantity: number | null;
+  minSampleQuantityUnit: string;
   isActive: boolean;
 }
 
@@ -110,6 +174,10 @@ export interface ResultRow {
   comments: string;
   itemId: number | null;
   locationId: number | null;
+  controlNumber: string;
+  causeOfTesting: string;
+  productionStage: string;
+  sampledBy: string;
 }
 
 export interface ResultFilter {

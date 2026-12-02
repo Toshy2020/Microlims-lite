@@ -14,6 +14,8 @@ interface Dashboard {
   excursions30d: number;
   pendingReview: number;
   noLimits30d: number;
+  awaitingResults: number;
+  pendingTests: number;
   byMonth: { month: string; total: number; categories: Record<string, number> }[];
   latestExcursions: ResultRow[];
 }
@@ -42,14 +44,15 @@ export default function DashboardPage() {
   return (
     <>
       <PageHeader title={`Hello, ${me.displayName}`} subtitle="Overview of the lab's microbiology results"
-        actions={<Button variant="contained" component={RouterLink} to="/enter">Enter results</Button>} />
+        actions={<Button variant="contained" component={RouterLink} to="/workspace">Open workspace</Button>} />
       {d && (
         <>
           <Grid container spacing={2} sx={{ mb: 2 }}>
+            <Grid size={{ xs: 6, md: 3 }}><Tile label={`Samples waiting for results (${d.pendingTests} tests)`} value={d.awaitingResults} color={d.awaitingResults ? "#1e40af" : undefined} to="/workspace" /></Grid>
             <Grid size={{ xs: 6, md: 3 }}><Tile label="Results this week" value={d.resultsThisWeek} /></Grid>
             <Grid size={{ xs: 6, md: 3 }}><Tile label="Excursions (30 days)" value={d.excursions30d} color={d.excursions30d ? "#b91c1c" : undefined} to="/search" /></Grid>
             <Grid size={{ xs: 6, md: 3 }}><Tile label="Waiting for review" value={d.pendingReview} color={d.pendingReview ? "#9a3412" : undefined} to="/search" /></Grid>
-            <Grid size={{ xs: 6, md: 3 }}><Tile label="Results with no limits (30 days)" value={d.noLimits30d} /></Grid>
+
           </Grid>
           <Grid container spacing={2}>
             <Grid size={{ xs: 12, md: 6 }}>

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Box, Chip, Paper, Stack, Typography } from "@mui/material";
 import { api } from "../lib/api";
 import type { Item, Location, Organism, ResultStatus, TestDef } from "../lib/types";
-import { statusInfo } from "../lib/format";
+import { sampleStatusInfo, statusInfo } from "../lib/format";
 
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: React.ReactNode }) {
   return (
@@ -60,3 +60,21 @@ export function useMasterData(): MasterData {
 }
 
 export const locationLabel = (l: Location) => (l.group && l.group !== l.name ? `${l.group} / ${l.name}` : l.name);
+
+/** Active entries of supervisor-managed dropdown lists, by list key. */
+export function useLookups(): Record<string, string[]> {
+  const [lists, setLists] = useState<Record<string, string[]>>({});
+  useEffect(() => {
+    api.get<{ listKey: string; name: string }[]>("/api/lookups?activeOnly=true").then((items) => {
+      const out: Record<string, string[]> = {};
+      for (const i of items) (out[i.listKey] ??= []).push(i.name);
+      setLists(out);
+    });
+  }, []);
+  return lists;
+}
+
+export function SampleStatusChip({ status }: { status: import("../lib/types").SampleStatus }) {
+  const s = sampleStatusInfo(status);
+  return <Chip size="small" label={s.label} sx={{ bgcolor: s.bg, color: s.color, fontWeight: 700, height: 22 }} />;
+}

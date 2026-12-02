@@ -227,7 +227,7 @@ public record SampleRow(
 public record PendingRow(
     int ResultId, int SampleId, string SampleNo, SampleCategory Category, string Subject, string Group, string Grade,
     string SamplingPosition, string SampleType, DateTime SampledAt, int TestDefId, string TestCode, ResultKind Kind,
-    string Unit, string Alert, string Action, string Spec, int? LocationId = null, string Description = "");
+    string Unit, string Alert, string Action, string Spec, int? LocationId = null, string Description = "", int? SamplingPoints = null);
 
 public static class RegisterQueries
 {
@@ -321,7 +321,7 @@ public static class RegisterQueries
             var unit = !string.IsNullOrEmpty(l?.Unit) ? l!.Unit
                 : ResultService.DefaultUnit(r.Category, r.SampleType, new TestDef { Kind = r.Kind, Unit = r.Unit });
             return new PendingRow(r.Id, r.SampleId, r.SampleNo, r.Category, r.Subject, r.Group, r.Grade, r.SamplingPosition, r.SampleType,
-                r.SampledAt, r.TestDefId, r.Code, r.Kind, unit, l?.Alert ?? "", l?.Action ?? "", l?.Spec ?? "", r.LocationId, r.Description);
+                r.SampledAt, r.TestDefId, r.Code, r.Kind, unit, l?.Alert ?? "", l?.Action ?? "", l?.Spec ?? "", r.LocationId, r.Description, l?.SamplingPoints);
         }).ToList();
     }
 }

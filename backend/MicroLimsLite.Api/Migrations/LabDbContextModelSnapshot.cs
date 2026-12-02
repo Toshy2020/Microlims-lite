@@ -84,6 +84,9 @@ namespace MicroLimsLite.Api.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("SamplingPoints")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Spec")
                         .IsRequired()
                         .HasColumnType("TEXT");

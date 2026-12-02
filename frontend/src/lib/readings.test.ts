@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { parseReadings, previewStatus, reportedAverage } from "./readings";
+import { hasValue, parseReadings, previewStatus, reportedAverage } from "./readings";
 
 describe("plate readings", () => {
+  it("per-location boxes: empty boxes are ignored, commas only means nothing typed", () => {
+    expect(parseReadings("10,,30")).toEqual([10, 30]);
+    expect(hasValue(",,,")).toBe(false);
+    expect(hasValue(",5,")).toBe(true);
+  });
+
   it("parses separated readings and rejects text", () => {
     expect(parseReadings("12, 15")).toEqual([12, 15]);
     expect(parseReadings("12 15;3")).toEqual([12, 15, 3]);

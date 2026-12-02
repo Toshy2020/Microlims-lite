@@ -6,6 +6,7 @@ import {
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import { api } from "../lib/api";
+import { hasValue } from "../lib/readings";
 import type { Page, PendingRow, ResultStatus, SampleFilter, SampleRow } from "../lib/types";
 import { GROUP_LABELS, LOCATION_LABELS, SAMPLE_STATUSES, WORK_AREAS, categoryShort, fmtDateTime, isoDate, sampleTypeLabel, usesItem } from "../lib/format";
 import { PageCard, PageHeader, SampleStatusChip, StatusChip, useMasterData } from "../components/common";
@@ -209,7 +210,7 @@ function PendingGrid({ filter, isLocationArea, reloadKey, onSaved, onOpen }: {
 
   const codes = useMemo(() => [...new Set((rows ?? []).map((r) => r.testCode))].sort(), [rows]);
   const shown = (rows ?? []).filter((r) => !testCode || r.testCode === testCode);
-  const filled = shown.filter((r) => (values[r.resultId] ?? "").trim() !== "");
+  const filled = shown.filter((r) => hasValue(values[r.resultId]));
 
   const save = async () => {
     setError("");
@@ -283,7 +284,7 @@ function PendingGrid({ filter, isLocationArea, reloadKey, onSaved, onOpen }: {
               </TableHead>
               <TableBody>
                 {shown.map((r, i) => (
-                  <TableRow key={r.resultId} sx={{ bgcolor: values[r.resultId] ? "rgba(42,120,214,.05)" : undefined }}>
+                  <TableRow key={r.resultId} sx={{ bgcolor: hasValue(values[r.resultId]) ? "rgba(42,120,214,.05)" : undefined }}>
                     <TableCell><Button size="small" sx={{ p: 0, minWidth: 0 }} onClick={() => onOpen(r.sampleId)}>{r.sampleNo}</Button></TableCell>
                     <TableCell><b>{r.subject}</b>{isLocationArea && r.description && r.description !== r.subject ? <Typography variant="caption" color="text.secondary"> · {r.description}</Typography> : null}</TableCell>
                     {isLocationArea && <TableCell>{[r.group, r.sampleType && sampleTypeLabel(r.sampleType)].filter(Boolean).join(" · ")}</TableCell>}
@@ -292,9 +293,9 @@ function PendingGrid({ filter, isLocationArea, reloadKey, onSaved, onOpen }: {
                     <TableCell><Typography variant="caption">{limits(r)}</Typography></TableCell>
                     <TableCell>
                       <ResultValueInput kind={r.kind} value={values[r.resultId] ?? ""} onChange={(v) => setValues((x) => ({ ...x, [r.resultId]: v }))}
-                        monitoring={r.locationId != null} inputRef={(el) => { inputs.current[i] = el; }} onEnter={() => inputs.current[i + 1]?.focus()} />
+                        monitoring={r.locationId != null} points={r.samplingPoints} inputRef={(el) => { inputs.current[i] = el; }} onEnter={() => inputs.current[i + 1]?.focus()} />
                     </TableCell>
-                    <TableCell><LivePreview value={values[r.resultId] ?? ""} kind={r.kind} category={r.category} monitoring={r.locationId != null} alert={r.alert} action={r.action} spec={r.spec} /></TableCell>
+                    <TableCell><LivePreview value={values[r.resultId] ?? ""} kind={r.kind} category={r.category} monitoring={r.locationId != null} alert={r.alert} action={r.action} spec={r.spec} points={r.samplingPoints} /></TableCell>
                     <TableCell>{r.unit}</TableCell>
                   </TableRow>
                 ))}

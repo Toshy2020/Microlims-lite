@@ -131,12 +131,13 @@ export default function MonitoringSetup({ locations, limits, filter, onChanged, 
                       ) : (
                         <Box sx={{ overflowX: "auto" }}>
                           <Table size="small">
-                            <TableHead><TableRow><TableCell>Test</TableCell><TableCell>{category === "EnvironmentalMonitoring" ? "Sample type" : category === "AfterCleaning" ? "Swab / rinse" : ""}</TableCell><TableCell>Alert</TableCell><TableCell>Action</TableCell><TableCell>Spec</TableCell><TableCell>Unit</TableCell><TableCell /></TableRow></TableHead>
+                            <TableHead><TableRow><TableCell>Test</TableCell><TableCell>{category === "EnvironmentalMonitoring" ? "Sample type" : category === "AfterCleaning" ? "Swab / rinse" : ""}</TableCell>{category === "EnvironmentalMonitoring" && <TableCell>Sampling locations</TableCell>}<TableCell>Alert</TableCell><TableCell>Action</TableCell><TableCell>Spec</TableCell><TableCell>Unit</TableCell><TableCell /></TableRow></TableHead>
                             <TableBody>
                               {tests.map((t) => (
                                 <TableRow key={t.id}>
                                   <TableCell><b>{t.testCode}</b></TableCell>
                                   <TableCell>{sampleTypeLabel(t.sampleType)}</TableCell>
+                                  {category === "EnvironmentalMonitoring" && <TableCell>{t.samplingPoints ?? "–"}</TableCell>}
                                   <TableCell>{t.alert || "–"}</TableCell>
                                   <TableCell>{t.action || "–"}</TableCell>
                                   <TableCell>{t.spec || "–"}</TableCell>

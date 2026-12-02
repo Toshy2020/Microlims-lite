@@ -307,6 +307,9 @@ public class ResultService(LabDbContext db)
             var label = $"{r.Sample!.SampleNo} {(r.Location != null ? r.Location.Name + " " : "")}{r.TestDef!.Code}";
             if (r.Sample.Status == SampleStatus.Void) throw new ValidationException($"{label}: the sample is void.");
             if (r.ReviewState != ReviewState.Pending) throw new ValidationException($"{label}: a result is already entered. Open the sample to change it.");
+            if (e.Readings is { Count: > 0 } && r.LimitConfigId is { } cfgId && db.Limits.Find(cfgId)?.SamplingPoints is > 1 and var points
+                && e.Readings.Count != points)
+                throw new ValidationException($"{label}: enter all {points} sampling locations ({e.Readings.Count} entered).");
             ParsedResultValue parsed;
             try { parsed = e.Readings is { Count: > 0 } ? FromReadings(r, e.Readings) : ParseOrThrow(e.RawValue!, r.TestDef.Kind); }
             catch (ValidationException ex) { throw new ValidationException($"{label}: {ex.Message}"); }

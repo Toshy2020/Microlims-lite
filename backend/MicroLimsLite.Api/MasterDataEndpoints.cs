@@ -10,7 +10,7 @@ public record LookupDto(string ListKey, string Name, bool IsActive = true, int? 
 public record LocationDto(SampleCategory Category, string? Group, string Name, string? SubType, string? Grade, string? Positions, bool IsActive = true,
     int? GroupId = null, string? Description = null, string? Kind = null, int? ParentId = null);
 public record GroupDto(SampleCategory Category, string Name, string? Grade, bool IsActive = true);
-public record LimitDto(int TestDefId, int? ItemId, int? LocationId, string? SampleType, string? Alert, string? Action, string? Spec, string? Unit, bool IsActive = true);
+public record LimitDto(int TestDefId, int? ItemId, int? LocationId, string? SampleType, string? Alert, string? Action, string? Spec, string? Unit, bool IsActive = true, int? SamplingPoints = null);
 public record OrganismDto(string ScientificName, string? AtccNumber, string? CommonName);
 public record UserDto(string Username, string DisplayName, UserRole Role, string? Password, bool IsActive = true);
 
@@ -63,7 +63,7 @@ public static class MasterDataEndpoints
                     location = l,
                     parent = l.ParentId is { } pid ? locations.FirstOrDefault(x => x.Id == pid)?.Name : null,
                     tests = configs.Where(c => c.LocationId == l.Id).OrderBy(c => c.TestDef!.Kind).ThenBy(c => c.TestDef!.Code)
-                        .Select(c => new { limitConfigId = c.Id, testDefId = c.TestDefId, code = c.TestDef!.Code, kind = c.TestDef.Kind, c.SampleType, c.Alert, c.Action, c.Spec, c.Unit }),
+                        .Select(c => new { limitConfigId = c.Id, testDefId = c.TestDefId, code = c.TestDef!.Code, kind = c.TestDef.Kind, c.SampleType, c.Alert, c.Action, c.Spec, c.Unit, c.SamplingPoints }),
                 }),
             };
         });
@@ -77,7 +77,7 @@ public static class MasterDataEndpoints
                     l.Id, l.TestDefId, testCode = l.TestDef!.Code, l.ItemId, l.LocationId,
                     category = l.Item != null ? l.Item.Category : l.Location!.Category,
                     subject = l.Item != null ? l.Item.Name : l.Location!.Group + " / " + l.Location.Name,
-                    l.SampleType, l.Alert, l.Action, l.Spec, l.Unit, l.IsActive,
+                    l.SampleType, l.Alert, l.Action, l.Spec, l.Unit, l.IsActive, l.SamplingPoints,
                 })
                 .OrderBy(l => l.category).ThenBy(l => l.subject).ThenBy(l => l.testCode).ToList());
         write.MapPost("/limits", (LimitDto d, LabDbContext db) => Save(db, new LimitConfig(), l => ApplyLimit(db, l, d)));
@@ -256,6 +256,8 @@ public static class MasterDataEndpoints
         l.Action = d.Action?.Trim() ?? "";
         l.Spec = d.Spec?.Trim() ?? "";
         l.Unit = d.Unit?.Trim() ?? "";
+        if (d.SamplingPoints is < 1 or > 50) throw new ValidationException("Number of sampling locations must be between 1 and 50.");
+        l.SamplingPoints = d.SamplingPoints;
         l.IsActive = d.IsActive;
     }
 

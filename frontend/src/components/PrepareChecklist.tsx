@@ -83,7 +83,7 @@ export function PrepareChecklist({ groupId, category, value, onChange }: {
                     const on = chosen.has(t.limitConfigId);
                     return (
                       <Tooltip key={t.limitConfigId} title={`Alert ${t.alert || "–"} · Action ${t.action || "–"} · Spec ${t.spec || "–"}`}>
-                        <Chip size="small" label={`${t.code}${t.sampleType ? ` · ${sampleTypeLabel(t.sampleType)}` : ""}`}
+                        <Chip size="small" label={`${t.code}${t.sampleType ? ` · ${sampleTypeLabel(t.sampleType)}` : ""}${t.samplingPoints ? ` × ${t.samplingPoints}` : ""}`}
                           color={on ? "primary" : "default"} variant={on ? "filled" : "outlined"}
                           onClick={() => { const next = new Set(chosen); if (on) next.delete(t.limitConfigId); else next.add(t.limitConfigId); set(next); }} />
                       </Tooltip>

@@ -54,7 +54,7 @@ public static class ResultEndpoints
                 .Include(x => x.Results).ThenInclude(r => r.History)
                 .FirstOrDefault(x => x.Id == id) ?? throw new NotFoundException("Sample not found.");
             // Pending tests show the limits that apply now (they are copied onto the result when it is entered).
-            var cfgIds = s.Results.Where(r => r.ReviewState == ReviewState.Pending && r.LimitConfigId != null).Select(r => r.LimitConfigId!.Value).ToList();
+            var cfgIds = s.Results.Where(r => r.LimitConfigId != null).Select(r => r.LimitConfigId!.Value).Distinct().ToList();
             var cfgs = db.Limits.AsNoTracking().Where(l => cfgIds.Contains(l.Id)).ToDictionary(l => l.Id);
             LimitConfig? Cfg(TestResult r) => r.ReviewState == ReviewState.Pending && r.LimitConfigId is { } c ? cfgs.GetValueOrDefault(c) : null;
             return new
@@ -74,6 +74,7 @@ public static class ResultEndpoints
                     unit = Cfg(r) is { } c && c.Unit.Length > 0 ? c.Unit
                         : r.ReviewState == ReviewState.Pending ? ResultService.DefaultUnit(s.Category, r.SampleType, r.TestDef) : r.Unit,
                     r.TestDate, r.ReadDate,
+                    samplingPoints = r.LimitConfigId is { } lc ? cfgs.GetValueOrDefault(lc)?.SamplingPoints : null,
                     r.OrganismText, r.Analyst, r.EnteredAt, r.ReviewState, r.ReviewedBy, r.ReviewedAt,
                     history = r.History.OrderBy(h => h.At).ThenBy(h => h.Id),
                 }),

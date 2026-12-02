@@ -1,0 +1,702 @@
+{
+ "_source": "Trimmed from Toshy2020/MicroLIMS docs/migrations/2026-08-14-source-data-export.json and 2026-08-14-phase2-source-data-export.json",
+ "Departments": [
+  {
+   "Id": 1,
+   "Name": "OSD II",
+   "Class": "D"
+  },
+  {
+   "Id": 2,
+   "Name": "OSD I",
+   "Class": "D"
+  },
+  {
+   "Id": 3,
+   "Name": "Capsule filling",
+   "Class": "D"
+  },
+  {
+   "Id": 4,
+   "Name": "Liquid Department",
+   "Class": "D"
+  }
+ ],
+ "Organisms": [
+  {
+   "ScientificName": "Escherichia coli",
+   "AtccNumber": "8739",
+   "CommonName": "E.coli#8739"
+  },
+  {
+   "ScientificName": "Staphylococcus aureus",
+   "AtccNumber": "6538",
+   "CommonName": "S. aureus #6538"
+  },
+  {
+   "ScientificName": "Pseudomonas aeruginosa",
+   "AtccNumber": "9027",
+   "CommonName": "P.aeruginosa#9027"
+  },
+  {
+   "ScientificName": "Aspergillus brasiliensis",
+   "AtccNumber": "#16404",
+   "CommonName": "Asp.#16404"
+  },
+  {
+   "ScientificName": "Candida albicans",
+   "AtccNumber": "#10231",
+   "CommonName": "C.A #10231"
+  },
+  {
+   "ScientificName": "Burkholderia cepacia",
+   "AtccNumber": "#25416",
+   "CommonName": "BCC"
+  },
+  {
+   "ScientificName": "Bacillus subtilis",
+   "AtccNumber": "# 6633",
+   "CommonName": "B.Sub# 6633"
+  },
+  {
+   "ScientificName": "Burkholderia cenocepacia",
+   "AtccNumber": "# BAA-245",
+   "CommonName": "B-Ceno"
+  },
+  {
+   "ScientificName": "Salmonella  typhimurium",
+   "AtccNumber": "14028",
+   "CommonName": "S.typhimurium#14028"
+  }
+ ],
+ "TestDefinitions": [
+  {
+   "Code": "TAMC",
+   "DisplayName": "Total Aerobic Microbial Count",
+   "WorkflowType": 0
+  },
+  {
+   "Code": "TYMC",
+   "DisplayName": "Total Yeast Mold Count",
+   "WorkflowType": 0
+  },
+  {
+   "Code": "TAMC Surface sample",
+   "DisplayName": "TAMC Surface sample",
+   "WorkflowType": 0
+  },
+  {
+   "Code": "P. aeruginosa",
+   "DisplayName": "Detection of Pseudomonas aeruginosa",
+   "WorkflowType": 1
+  },
+  {
+   "Code": "BCC",
+   "DisplayName": "Detection of Burkholderia cepacia complex",
+   "WorkflowType": 1
+  },
+  {
+   "Code": "E.coli",
+   "DisplayName": "Detection Of E. coli",
+   "WorkflowType": 1
+  },
+  {
+   "Code": "TAMC Passive air sample",
+   "DisplayName": "TAMC Passive air sample",
+   "WorkflowType": 0
+  },
+  {
+   "Code": "S.aureus ",
+   "DisplayName": "Detection Of S. aureus ",
+   "WorkflowType": 1
+  },
+  {
+   "Code": "Salmonella ",
+   "DisplayName": "Detection of Salmonella  typhimurium",
+   "WorkflowType": 1
+  },
+  {
+   "Code": "TAMC-Water",
+   "DisplayName": "Water TAMC",
+   "WorkflowType": 0
+  },
+  {
+   "Code": "After cleaning TAMC",
+   "DisplayName": "TAMC-After cleaning",
+   "WorkflowType": 0
+  },
+  {
+   "Code": "TAMC-transfere",
+   "DisplayName": "TAMC",
+   "WorkflowType": 0
+  }
+ ],
+ "Items": [
+  {
+   "Id": 2,
+   "Name": "Osteocare Liquid",
+   "Code": "ost.liq",
+   "Category": 0,
+   "SopNumber": "stm-pro-01"
+  },
+  {
+   "Id": 3,
+   "Name": "Osteocare Tablet",
+   "Code": "ost.tab",
+   "Category": 0,
+   "SopNumber": "STM-PC-023-EDITED"
+  },
+  {
+   "Id": 8,
+   "Name": "city water",
+   "Code": "SP101",
+   "Category": 3,
+   "SopNumber": "C2F-91-115"
+  },
+  {
+   "Id": 9,
+   "Name": "Honey",
+   "Code": "P.Honey",
+   "Category": 1,
+   "SopNumber": "C2I-91-128"
+  },
+  {
+   "Id": 11,
+   "Name": "SP301",
+   "Code": "SP301",
+   "Category": 3,
+   "SopNumber": "C2F-91-115"
+  },
+  {
+   "Id": 12,
+   "Name": "xanthan gum",
+   "Code": "Xanth gum",
+   "Category": 1,
+   "SopNumber": "STM-91-128"
+  },
+  {
+   "Id": 13,
+   "Name": "Feroglobin Capsule B12",
+   "Code": "Fero.caps",
+   "Category": 0,
+   "SopNumber": "STM-91-02"
+  },
+  {
+   "Id": 14,
+   "Name": "Calcium Carbonate MD",
+   "Code": "Caco3 MD",
+   "Category": 1,
+   "SopNumber": "STM-RM-01"
+  },
+  {
+   "Id": 15,
+   "Name": "PET bottles 150 ml",
+   "Code": "PET 150ml",
+   "Category": 2,
+   "SopNumber": "STM-PM-01"
+  }
+ ],
+ "WaterSamplingPoints": [
+  {
+   "Code": "SP 103",
+   "Location": "SP 103",
+   "AssignedTestCodes": [
+    "BCC",
+    "E.coli",
+    "P. aeruginosa",
+    "S.aureus ",
+    "TAMC-Water",
+    "Salmonella "
+   ]
+  },
+  {
+   "Code": "SP104",
+   "Location": "SP 104",
+   "AssignedTestCodes": [
+    "BCC",
+    "E.coli",
+    "P. aeruginosa",
+    "S.aureus ",
+    "TAMC-Water",
+    "Salmonella "
+   ]
+  },
+  {
+   "Code": "SP105",
+   "Location": "WTU",
+   "AssignedTestCodes": [
+    "BCC",
+    "E.coli",
+    "P. aeruginosa",
+    "S.aureus ",
+    "TAMC-Water",
+    "Salmonella "
+   ]
+  },
+  {
+   "Code": "SP106",
+   "Location": "WTU",
+   "AssignedTestCodes": [
+    "BCC",
+    "E.coli",
+    "P. aeruginosa",
+    "S.aureus ",
+    "TAMC-Water",
+    "Salmonella "
+   ]
+  },
+  {
+   "Code": "SWT",
+   "Location": "WTU",
+   "AssignedTestCodes": [
+    "BCC",
+    "E.coli",
+    "P. aeruginosa",
+    "S.aureus ",
+    "TAMC-Water",
+    "Salmonella "
+   ]
+  }
+ ],
+ "Rooms": [
+  {
+   "Name": "Preparation suit",
+   "DepartmentId": 1,
+   "GradeClassification": "D"
+  },
+  {
+   "Name": "Coating",
+   "DepartmentId": 1,
+   "GradeClassification": "D"
+  },
+  {
+   "Name": "Capsule filling corridor",
+   "DepartmentId": 3,
+   "GradeClassification": "D"
+  },
+  {
+   "Name": "Capsule filling room 1",
+   "DepartmentId": 3,
+   "GradeClassification": "D"
+  },
+  {
+   "Name": "Compression",
+   "DepartmentId": 1,
+   "GradeClassification": "D"
+  },
+  {
+   "Name": "Blistering PG Machine",
+   "DepartmentId": 1,
+   "GradeClassification": "D"
+  },
+  {
+   "Name": "Quarantine ",
+   "DepartmentId": 1,
+   "GradeClassification": "D"
+  },
+  {
+   "Name": "Preparation 2",
+   "DepartmentId": 1,
+   "GradeClassification": "D"
+  },
+  {
+   "Name": "Clean Equipment room",
+   "DepartmentId": 1,
+   "GradeClassification": "D"
+  }
+ ],
+ "Specifications": [
+  {
+   "Id": 3,
+   "ItemId": 3,
+   "TestCode": "TYMC",
+   "AlertLimit": "",
+   "ActionLimit": "",
+   "SpecLimit": "100"
+  },
+  {
+   "Id": 4,
+   "ItemId": 3,
+   "TestCode": "TAMC",
+   "AlertLimit": "",
+   "ActionLimit": "",
+   "SpecLimit": "1000"
+  },
+  {
+   "Id": 5,
+   "ItemId": 8,
+   "TestCode": "TAMC-Water",
+   "AlertLimit": "250",
+   "ActionLimit": "350",
+   "SpecLimit": "500"
+  },
+  {
+   "Id": 6,
+   "ItemId": 2,
+   "TestCode": "TAMC",
+   "AlertLimit": "1000",
+   "ActionLimit": "1000",
+   "SpecLimit": "1000"
+  },
+  {
+   "Id": 7,
+   "ItemId": 2,
+   "TestCode": "TYMC",
+   "AlertLimit": "100",
+   "ActionLimit": "100",
+   "SpecLimit": "100"
+  },
+  {
+   "Id": 8,
+   "ItemId": 9,
+   "TestCode": "TAMC",
+   "AlertLimit": "",
+   "ActionLimit": "",
+   "SpecLimit": "1000"
+  },
+  {
+   "Id": 9,
+   "ItemId": 9,
+   "TestCode": "TYMC",
+   "AlertLimit": "",
+   "ActionLimit": "",
+   "SpecLimit": "100"
+  },
+  {
+   "Id": 10,
+   "ItemId": 11,
+   "TestCode": "TAMC-Water",
+   "AlertLimit": "50",
+   "ActionLimit": "70",
+   "SpecLimit": "100"
+  },
+  {
+   "Id": 11,
+   "ItemId": 12,
+   "TestCode": "TAMC",
+   "AlertLimit": "1000",
+   "ActionLimit": "1000",
+   "SpecLimit": "1000"
+  },
+  {
+   "Id": 12,
+   "ItemId": 12,
+   "TestCode": "TYMC",
+   "AlertLimit": "100",
+   "ActionLimit": "100",
+   "SpecLimit": "200"
+  }
+ ],
+ "Machines": [
+  {
+   "Id": 1,
+   "Name": "CTX"
+  },
+  {
+   "Id": 2,
+   "Name": "CAM"
+  },
+  {
+   "Id": 3,
+   "Name": "PG"
+  },
+  {
+   "Id": 4,
+   "Name": "OSD I"
+  },
+  {
+   "Id": 5,
+   "Name": "Fette"
+  },
+  {
+   "Id": 6,
+   "Name": "CMb4D"
+  },
+  {
+   "Id": 7,
+   "Name": "ACG"
+  }
+ ],
+ "MachineParts": [
+  {
+   "Id": 1,
+   "MachineId": 1,
+   "Name": "hopper"
+  },
+  {
+   "Id": 2,
+   "MachineId": 4,
+   "Name": "Blender"
+  },
+  {
+   "Id": 3,
+   "MachineId": 4,
+   "Name": "FBD"
+  },
+  {
+   "Id": 4,
+   "MachineId": 4,
+   "Name": "FBD filter"
+  },
+  {
+   "Id": 5,
+   "MachineId": 4,
+   "Name": "Powel 1 "
+  },
+  {
+   "Id": 6,
+   "MachineId": 4,
+   "Name": "Powel 2 "
+  },
+  {
+   "Id": 7,
+   "MachineId": 4,
+   "Name": "RMG"
+  },
+  {
+   "Id": 8,
+   "MachineId": 4,
+   "Name": "Tipper"
+  },
+  {
+   "Id": 9,
+   "MachineId": 4,
+   "Name": "Multi Mill"
+  },
+  {
+   "Id": 10,
+   "MachineId": 4,
+   "Name": "Vibrosifter "
+  },
+  {
+   "Id": 11,
+   "MachineId": 1,
+   "Name": "outlet nozzel"
+  },
+  {
+   "Id": 12,
+   "MachineId": 1,
+   "Name": "St.St Scoop"
+  },
+  {
+   "Id": 13,
+   "MachineId": 1,
+   "Name": "Hopper Pipe"
+  },
+  {
+   "Id": 14,
+   "MachineId": 1,
+   "Name": "Hopper pipe rubber "
+  },
+  {
+   "Id": 15,
+   "MachineId": 1,
+   "Name": "Feeder 1"
+  },
+  {
+   "Id": 16,
+   "MachineId": 1,
+   "Name": "Fan 1"
+  },
+  {
+   "Id": 17,
+   "MachineId": 1,
+   "Name": "Fan 2 "
+  },
+  {
+   "Id": 18,
+   "MachineId": 1,
+   "Name": "Gate descent powder"
+  },
+  {
+   "Id": 19,
+   "MachineId": 1,
+   "Name": "Barrier powder"
+  },
+  {
+   "Id": 20,
+   "MachineId": 1,
+   "Name": "Barrier tablets "
+  },
+  {
+   "Id": 21,
+   "MachineId": 1,
+   "Name": "Feeder pipe "
+  },
+  {
+   "Id": 22,
+   "MachineId": 1,
+   "Name": "Feeder 2"
+  },
+  {
+   "Id": 23,
+   "MachineId": 1,
+   "Name": "Turret die table"
+  },
+  {
+   "Id": 24,
+   "MachineId": 1,
+   "Name": "Inlet metal detector "
+  },
+  {
+   "Id": 25,
+   "MachineId": 2,
+   "Name": "hopper"
+  }
+ ],
+ "MachinePartConfigurations": [
+  {
+   "MachinePartId": 1,
+   "TestType": "Swab",
+   "TestCode": "After cleaning TAMC",
+   "AlertLimit": "50",
+   "ActionLimit": "50",
+   "SpecLimit": "50",
+   "IsPathogenTest": false
+  },
+  {
+   "MachinePartId": 2,
+   "TestType": "Rinse",
+   "TestCode": "After cleaning TAMC",
+   "AlertLimit": "",
+   "ActionLimit": "",
+   "SpecLimit": "100",
+   "IsPathogenTest": false
+  },
+  {
+   "MachinePartId": 11,
+   "TestType": "Swab",
+   "TestCode": "After cleaning TAMC",
+   "AlertLimit": "50",
+   "ActionLimit": "50",
+   "SpecLimit": "50",
+   "IsPathogenTest": false
+  },
+  {
+   "MachinePartId": 12,
+   "TestType": "Swab",
+   "TestCode": "After cleaning TAMC",
+   "AlertLimit": "",
+   "ActionLimit": "",
+   "SpecLimit": "50",
+   "IsPathogenTest": false
+  },
+  {
+   "MachinePartId": 13,
+   "TestType": "Swab",
+   "TestCode": "After cleaning TAMC",
+   "AlertLimit": "",
+   "ActionLimit": "",
+   "SpecLimit": "50",
+   "IsPathogenTest": false
+  },
+  {
+   "MachinePartId": 14,
+   "TestType": "Swab",
+   "TestCode": "After cleaning TAMC",
+   "AlertLimit": "",
+   "ActionLimit": "",
+   "SpecLimit": "50",
+   "IsPathogenTest": false
+  },
+  {
+   "MachinePartId": 15,
+   "TestType": "Swab",
+   "TestCode": "After cleaning TAMC",
+   "AlertLimit": "",
+   "ActionLimit": "",
+   "SpecLimit": "50",
+   "IsPathogenTest": false
+  },
+  {
+   "MachinePartId": 16,
+   "TestType": "Swab",
+   "TestCode": "After cleaning TAMC",
+   "AlertLimit": "",
+   "ActionLimit": "",
+   "SpecLimit": "50",
+   "IsPathogenTest": false
+  },
+  {
+   "MachinePartId": 17,
+   "TestType": "Swab",
+   "TestCode": "After cleaning TAMC",
+   "AlertLimit": "",
+   "ActionLimit": "",
+   "SpecLimit": "50",
+   "IsPathogenTest": false
+  },
+  {
+   "MachinePartId": 18,
+   "TestType": "Swab",
+   "TestCode": "After cleaning TAMC",
+   "AlertLimit": "",
+   "ActionLimit": "",
+   "SpecLimit": "50",
+   "IsPathogenTest": false
+  },
+  {
+   "MachinePartId": 19,
+   "TestType": "Swab",
+   "TestCode": "After cleaning TAMC",
+   "AlertLimit": "",
+   "ActionLimit": "",
+   "SpecLimit": "50",
+   "IsPathogenTest": false
+  },
+  {
+   "MachinePartId": 20,
+   "TestType": "Swab",
+   "TestCode": "After cleaning TAMC",
+   "AlertLimit": "",
+   "ActionLimit": "",
+   "SpecLimit": "50",
+   "IsPathogenTest": false
+  },
+  {
+   "MachinePartId": 21,
+   "TestType": "Swab",
+   "TestCode": "After cleaning TAMC",
+   "AlertLimit": "",
+   "ActionLimit": "",
+   "SpecLimit": "50",
+   "IsPathogenTest": false
+  },
+  {
+   "MachinePartId": 22,
+   "TestType": "Swab",
+   "TestCode": "After cleaning TAMC",
+   "AlertLimit": "",
+   "ActionLimit": "",
+   "SpecLimit": "50",
+   "IsPathogenTest": false
+  },
+  {
+   "MachinePartId": 23,
+   "TestType": "Swab",
+   "TestCode": "After cleaning TAMC",
+   "AlertLimit": "",
+   "ActionLimit": "",
+   "SpecLimit": "50",
+   "IsPathogenTest": false
+  },
+  {
+   "MachinePartId": 24,
+   "TestType": "Swab",
+   "TestCode": "After cleaning TAMC",
+   "AlertLimit": "",
+   "ActionLimit": "",
+   "SpecLimit": "50",
+   "IsPathogenTest": false
+  },
+  {
+   "MachinePartId": 25,
+   "TestType": "Swab",
+   "TestCode": "TAMC-transfere",
+   "AlertLimit": "50",
+   "ActionLimit": "50",
+   "SpecLimit": "50",
+   "IsPathogenTest": false
+  }
+ ]
+}

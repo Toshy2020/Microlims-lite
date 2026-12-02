@@ -1,0 +1,26 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Backend tests
+        run: dotnet test backend/MicroLimsLite.Tests
+      - name: Build Windows package (includes frontend tests)
+        run: scripts/publish.sh win-x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MicroLIMS-Lite-win-x64
+          path: publish/MicroLIMS-Lite-win-x64

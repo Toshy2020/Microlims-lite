@@ -16,6 +16,7 @@ public class LabDbContext(DbContextOptions<LabDbContext> options) : DbContext(op
     public DbSet<SavedReport> SavedReports => Set<SavedReport>();
     public DbSet<LookupItem> Lookups => Set<LookupItem>();
     public DbSet<SampleEvent> SampleEvents => Set<SampleEvent>();
+    public DbSet<LocationGroup> Groups => Set<LocationGroup>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -31,5 +32,10 @@ public class LabDbContext(DbContextOptions<LabDbContext> options) : DbContext(op
         b.Entity<Sample>().HasIndex(s => s.Status);
         b.Entity<LookupItem>().HasIndex(l => new { l.ListKey, l.Name }).IsUnique();
         b.Entity<Item>().Property(i => i.MinSampleQuantity).HasConversion<double?>();
+        b.Entity<Location>().HasOne(l => l.GroupRef).WithMany().HasForeignKey(l => l.GroupId);
+        b.Entity<Sample>().HasOne(s => s.GroupRef).WithMany().HasForeignKey(s => s.GroupId);
+        b.Entity<Sample>().HasOne(s => s.Location).WithMany().HasForeignKey(s => s.LocationId);
+        b.Entity<TestResult>().HasOne(r => r.Location).WithMany().HasForeignKey(r => r.LocationId);
+        b.Entity<LocationGroup>().HasIndex(g => new { g.Category, g.Name }).IsUnique();
     }
 }

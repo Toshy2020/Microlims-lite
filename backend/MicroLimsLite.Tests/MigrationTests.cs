@@ -39,6 +39,8 @@ public class MigrationTests
                 Assert.Equal(2, QueryService.Rows(db, new ResultFilter()).Count);
                 Assert.True(db.Lookups.Any(l => l.ListKey == LookupLists.CauseOfTesting));
                 Assert.Equal(1, db.Tests.Count());
+                // Second upgrade step: monitoring locations get groups; results get their location.
+                Assert.True(db.Samples.All(x => x.Prepared));
             }
         }
         finally

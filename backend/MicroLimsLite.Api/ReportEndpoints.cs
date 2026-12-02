@@ -184,8 +184,8 @@ public static class ReportEndpoints
             Excel.AddSheet(wb, "Samples", "All samples (including waiting and void)", sub,
                 ["Sample ID", "Category", "Item / Location", "Group", "Batch / Lot", "Control no.", "Cause of testing", "Production stage", "Sampled by",
                  "Quantity", "Sampled", "Received", "Received by", "Status", "Void reason"],
-                db.Samples.AsNoTracking().Include(s => s.Item).Include(s => s.Location).OrderBy(s => s.Id).ToList()
-                    .Select(s => new object?[] { s.SampleNo, Label(s.Category), s.Item?.Name ?? s.Location?.Name, s.Location?.Group ?? s.Item?.Code,
+                db.Samples.AsNoTracking().Include(s => s.Item).Include(s => s.Location).Include(s => s.GroupRef).OrderBy(s => s.Id).ToList()
+                    .Select(s => new object?[] { s.SampleNo, Label(s.Category), s.Item?.Name ?? s.GroupRef?.Name ?? s.Location?.Name, s.Item?.Code ?? "",
                         s.BatchLot, s.ControlNumber, s.CauseOfTesting, s.ProductionStage, s.SampledBy, s.Quantity, s.SampledAt, s.CreatedAt, s.CreatedBy,
                         s.Status.ToString(), s.VoidReason }));
             Excel.AddSheet(wb, "Items", "Products & materials", sub, ["Id", "Category", "Name", "Code", "SOP/STM", "Supplier", "Min. sample qty", "Unit", "Active"],
@@ -193,8 +193,8 @@ public static class ReportEndpoints
             Excel.AddSheet(wb, "Dropdown lists", "Dropdown lists", sub, ["List", "Name", "Order", "Active"],
                 db.Lookups.AsNoTracking().OrderBy(l => l.ListKey).ThenBy(l => l.SortOrder).ToList()
                     .Select(l => new object?[] { l.ListKey, l.Name, l.SortOrder, l.IsActive }));
-            Excel.AddSheet(wb, "Locations", "Water points, EM rooms, machine parts", sub, ["Id", "Category", "Group", "Name", "Swab/Rinse", "Grade", "Positions", "Active"],
-                db.Locations.AsNoTracking().ToList().Select(l => new object?[] { l.Id, Label(l.Category), l.Group, l.Name, l.SubType, l.Grade, l.Positions, l.IsActive }));
+            Excel.AddSheet(wb, "Locations", "Water points, EM rooms, machine parts", sub, ["Id", "Category", "System / department / machine", "Name", "Description", "Kind", "Swab/Rinse", "Grade", "Active"],
+                db.Locations.AsNoTracking().ToList().Select(l => new object?[] { l.Id, Label(l.Category), l.Group, l.Name, l.Description, l.Kind, l.SubType, l.Grade, l.IsActive }));
             Excel.AddSheet(wb, "Limits", "Limits", sub, ["Id", "Test", "Item", "Location", "Sample type", "Alert", "Action", "Spec", "Unit", "Active"],
                 db.Limits.AsNoTracking().Include(l => l.TestDef).Include(l => l.Item).Include(l => l.Location).ToList()
                     .Select(l => new object?[] { l.Id, l.TestDef!.Code, l.Item?.Name, l.Location is null ? null : $"{l.Location.Group} / {l.Location.Name}", l.SampleType, l.Alert, l.Action, l.Spec, l.Unit, l.IsActive }));

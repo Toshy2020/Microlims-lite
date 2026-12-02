@@ -23,11 +23,22 @@ public record ReceiveRow(
     string? PreviousBatch = null,
     string? CleaningTechniques = null,
     string? Comments = null,
-    List<int>? TestDefIds = null);
+    List<int>? TestDefIds = null,
+    int? GroupId = null,
+    List<int>? LimitConfigIds = null,
+    string? StorageCondition = null,
+    int? StorageHours = null);
+
+/// <summary>The preparation checklist: which location configurations (location × test) the sample covers.</summary>
+public record PrepareInput(List<int> LimitConfigIds, string? StorageCondition = null, int? StorageHours = null);
 
 public record ReceiveInput(SampleCategory Category, List<ReceiveRow> Rows);
 
-public record ResultEntry(int ResultId, string? RawValue, DateTime? TestDate = null, DateTime? ReadDate = null, string? OrganismText = null);
+public record ResultEntry(int ResultId, string? RawValue, DateTime? TestDate = null, DateTime? ReadDate = null, string? OrganismText = null,
+    List<decimal>? Readings = null)
+{
+    public bool HasValue => Readings is { Count: > 0 } || !string.IsNullOrWhiteSpace(RawValue);
+}
 
 public record ResultUpdate(string RawValue, string? OrganismText, string? Reason);
 
@@ -82,7 +93,9 @@ public class ResultService(LabDbContext db)
             var row = input.Rows[i];
             try
             {
-                var sample = BuildSample(input.Category, row.ItemId, row.LocationId, row.SampledAt, user);
+                var sample = Categories.UsesItem(input.Category)
+                    ? BuildSample(input.Category, row.ItemId, null, row.SampledAt, user)
+                    : BuildGroupSample(input.Category, row, user);
                 sample.BatchLot = T(row.BatchLot);
                 sample.ControlNumber = T(row.ControlNumber);
                 sample.CauseOfTesting = T(row.CauseOfTesting);
@@ -100,20 +113,48 @@ public class ResultService(LabDbContext db)
                 sample.CleaningTechniques = T(row.CleaningTechniques);
                 sample.Comments = T(row.Comments);
                 ValidateDetails(sample);
+                sample.Events.Add(new SampleEvent { At = sample.CreatedAt, By = user.Username, Action = "Received" });
 
-                var tests = TestsFor(sample, row.TestDefIds);
-                foreach (var test in tests)
-                    sample.Results.Add(new TestResult
-                    {
-                        TestDefId = test.Id, TestDef = test, Unit = test.Unit, ReviewState = ReviewState.Pending,
-                        Status = ResultStatus.LimitsNotConfigured, EnteredAt = sample.CreatedAt,
-                    });
-                sample.Status = SampleStatus.Received;
-                sample.Events.Add(new SampleEvent
+                if (Categories.UsesItem(input.Category))
                 {
-                    At = sample.CreatedAt, By = user.Username, Action = "Received",
-                    Details = $"{tests.Count} test(s): {string.Join(", ", tests.Select(t => t.Code))}",
-                });
+                    var tests = TestsFor(sample, row.TestDefIds);
+                    foreach (var test in tests)
+                        sample.Results.Add(NewPending(sample, test, null, null, ""));
+                    sample.Events[^1].Details = $"{tests.Count} test(s): {string.Join(", ", tests.Select(t => t.Code))}";
+                    sample.Prepared = true;
+                    sample.Status = SampleStatus.Received;
+                }
+                else
+                {
+                    // Receive and prepare in one go when locations are ticked (or one location is given);
+                    // otherwise the sample waits for its preparation checklist.
+                    var configIds = row.LimitConfigIds;
+                    if (configIds is not { Count: > 0 } && row.LocationId is { } locId && row.TestDefIds is not { Count: > 0 })
+                    {
+                        configIds = ConfigsOfLocation(locId, sample.SampleType);
+                        if (configIds.Count == 0)
+                            throw new ValidationException($"No tests are set up for {db.Locations.Find(locId)?.Name}. Add them in Setup first, or choose the tests on the row.");
+                    }
+                    if (row.LocationId is { } onlyLoc && row.TestDefIds is { Count: > 0 })
+                    {
+                        var loc = db.Locations.Find(onlyLoc)!;
+                        foreach (var test in TestsFor(sample, row.TestDefIds))
+                            sample.Results.Add(NewPending(sample, test, loc, null, sample.SampleType));
+                        PrepareChecks(sample, row.StorageCondition, row.StorageHours);
+                        sample.Prepared = true;
+                        sample.Events.Add(new SampleEvent { At = sample.CreatedAt, By = user.Username, Action = "Prepared", Details = $"{loc.Name}: {string.Join(", ", sample.Results.Select(r => r.TestDef!.Code))}" });
+                        sample.Status = SampleStatus.Received;
+                    }
+                    else if (configIds is { Count: > 0 })
+                    {
+                        PrepareCore(sample, configIds, row.StorageCondition, row.StorageHours, user);
+                    }
+                    else
+                    {
+                        sample.Prepared = false;
+                        sample.Status = SampleStatus.NeedsPreparation;
+                    }
+                }
                 AssignSampleNo(sample, samples);
                 samples.Add(sample);
             }
@@ -147,10 +188,92 @@ public class ResultService(LabDbContext db)
             .ToList();
         if (configured.Count == 0)
         {
-            var what = sample.Item?.Name ?? $"{sample.Location!.Group} / {sample.Location.Name}";
+            var what = sample.Item?.Name ?? sample.GroupRef?.Name ?? "this location";
             throw new ValidationException($"No tests are set up for {what}. Add them in Setup first, or choose the tests on the row.");
         }
         return configured;
+    }
+
+    /// <summary>Preparation checklist for a received Water / EM / After Cleaning sample.</summary>
+    public Sample Prepare(int sampleId, PrepareInput input, CurrentUser user)
+    {
+        var sample = db.Samples.Include(s => s.GroupRef).Include(s => s.Results).Include(s => s.Events).FirstOrDefault(s => s.Id == sampleId)
+                     ?? throw new NotFoundException("Sample not found.");
+        if (sample.Status == SampleStatus.Void) throw new ValidationException("The sample is void.");
+        if (sample.Prepared) throw new ValidationException("This sample has already been prepared.");
+        PrepareCore(sample, input.LimitConfigIds ?? [], input.StorageCondition, input.StorageHours, user);
+        db.SaveChanges();
+        return sample;
+    }
+
+    private void PrepareCore(Sample sample, List<int> configIds, string? storageCondition, int? storageHours, CurrentUser user)
+    {
+        var ids = configIds.Distinct().ToList();
+        if (ids.Count == 0) throw new ValidationException("Choose at least one location.");
+        var configs = db.Limits.Include(l => l.TestDef).Include(l => l.Location)
+            .Where(l => ids.Contains(l.Id)).ToList();
+        if (configs.Count != ids.Count) throw new ValidationException("One of the chosen locations no longer exists.");
+        var inactive = configs.Where(c => !c.IsActive || c.Location is not { IsActive: true } || !c.TestDef!.IsActive).ToList();
+        if (inactive.Count > 0)
+            throw new ValidationException($"Inactive and cannot be prepared: {string.Join(", ", inactive.Select(c => c.Location?.Name ?? c.TestDef!.Code).Distinct())}.");
+        var wrong = configs.Where(c => c.Location!.GroupId != sample.GroupId).ToList();
+        if (wrong.Count > 0)
+            throw new ValidationException($"Not part of {sample.GroupRef?.Name}: {string.Join(", ", wrong.Select(c => c.Location!.Name).Distinct())}.");
+        PrepareChecks(sample, storageCondition, storageHours);
+
+        foreach (var c in configs.OrderBy(c => c.TestDef!.Kind).ThenBy(c => c.TestDef!.Code).ThenBy(c => c.Location!.Name))
+            sample.Results.Add(NewPending(sample, c.TestDef!, c.Location, c.Id, c.SampleType));
+        sample.Prepared = true;
+        sample.Status = ComputeStatus(SampleStatus.Received, true, sample.Results.Select(r => r.ReviewState).ToList());
+        sample.Events.Add(new SampleEvent
+        {
+            At = DateTime.Now, By = user.Username, Action = "Prepared",
+            Details = $"{configs.Select(c => c.LocationId).Distinct().Count()} location(s), {configs.Count} test(s)"
+                      + (sample.StorageCondition.Length > 0 ? $"; storage {sample.StorageCondition}{(sample.StorageHours is { } h ? $" {h} h" : "")}" : ""),
+        });
+    }
+
+    /// <summary>Water samples record how they were stored before testing (MicroLIMS water preparation).</summary>
+    private static void PrepareChecks(Sample sample, string? storageCondition, int? storageHours)
+    {
+        if (sample.Category != SampleCategory.Water) return;
+        var condition = T(storageCondition);
+        if (condition.Length == 0) throw new ValidationException("Storage condition is required for water samples.");
+        if (condition is not (StorageConditions.Refrigerator or StorageConditions.RoomTemperature))
+            throw new ValidationException("Storage condition must be Refrigerator or RoomTemperature.");
+        if (condition == StorageConditions.Refrigerator && storageHours is null)
+            throw new ValidationException("Storage time is required when a water sample was refrigerated.");
+        if (storageHours is < 0) throw new ValidationException("Storage time cannot be negative.");
+        sample.StorageCondition = condition;
+        sample.StorageHours = condition == StorageConditions.Refrigerator ? storageHours : null;
+    }
+
+    private List<int> ConfigsOfLocation(int locationId, string sampleType) =>
+        db.Limits.Where(l => l.IsActive && l.LocationId == locationId).ToList()
+            .Where(l => sampleType.Length == 0 || l.SampleType.Length == 0 || l.SampleType == sampleType)
+            .Select(l => l.Id).ToList();
+
+    private static TestResult NewPending(Sample sample, TestDef test, Location? location, int? configId, string sampleType) => new()
+    {
+        TestDefId = test.Id, TestDef = test, Location = location, LocationId = location?.Id, LimitConfigId = configId,
+        SampleType = sampleType, Unit = test.Unit, ReviewState = ReviewState.Pending,
+        Status = ResultStatus.LimitsNotConfigured, EnteredAt = sample.CreatedAt,
+    };
+
+    private Sample BuildGroupSample(SampleCategory category, ReceiveRow row, CurrentUser user)
+    {
+        var sample = new Sample { Category = category, SampledAt = row.SampledAt, CreatedBy = user.Username, CreatedAt = DateTime.Now };
+        if (row.SampledAt == default) throw new ValidationException("Sample date is required.");
+        if (row.SampledAt > DateTime.Now.AddDays(1)) throw new ValidationException("Sample date cannot be in the future.");
+        var groupId = row.GroupId;
+        if (groupId is null && row.LocationId is { } locId)
+            groupId = db.Locations.Where(l => l.Id == locId && l.Category == category).Select(l => l.GroupId).FirstOrDefault();
+        var label = category switch { SampleCategory.Water => "water system", SampleCategory.EnvironmentalMonitoring => "department", _ => "machine" };
+        sample.GroupRef = db.Groups.FirstOrDefault(g => g.Id == groupId && g.Category == category)
+                          ?? throw new ValidationException($"Choose a valid {label}.");
+        if (!sample.GroupRef.IsActive) throw new ValidationException($"{sample.GroupRef.Name} is inactive and cannot receive samples.");
+        sample.GroupId = sample.GroupRef.Id;
+        return sample;
     }
 
     private static void ValidateDetails(Sample s)
@@ -159,6 +282,8 @@ public class ResultService(LabDbContext db)
             throw new ValidationException("Batch / lot number is required.");
         if (s.CauseOfTesting.Length == 0)
             throw new ValidationException("Cause of testing is required.");
+        if (s.Category == SampleCategory.AfterCleaning && (s.PreviousProduct.Length == 0 || s.PreviousBatch.Length == 0))
+            throw new ValidationException("Previous product and its batch number are required for after-cleaning samples.");
         if (s.MfgDate is { } mfg && s.ExpDate is { } exp && exp < mfg)
             throw new ValidationException("Expiry date is before the manufacturing date.");
     }
@@ -168,23 +293,24 @@ public class ResultService(LabDbContext db)
     /// <summary>Enters results for pending tests (one sample or many). Blank values are skipped. All or nothing.</summary>
     public List<TestResult> EnterResults(IEnumerable<ResultEntry> entries, CurrentUser user)
     {
-        var list = entries.Where(e => !string.IsNullOrWhiteSpace(e.RawValue)).ToList();
+        var list = entries.Where(e => e.HasValue).ToList();
         if (list.Count == 0) throw new ValidationException("Enter at least one result.");
         var ids = list.Select(e => e.ResultId).ToList();
         if (ids.Distinct().Count() != ids.Count) throw new ValidationException("The same test was entered twice.");
 
-        var results = db.Results.Include(r => r.TestDef).Include(r => r.Sample)
+        var results = db.Results.Include(r => r.TestDef).Include(r => r.Sample).Include(r => r.Location)
             .Where(r => ids.Contains(r.Id)).ToDictionary(r => r.Id);
         var now = DateTime.Now;
         foreach (var e in list)
         {
             if (!results.TryGetValue(e.ResultId, out var r)) throw new NotFoundException("Result not found.");
-            var label = $"{r.Sample!.SampleNo} {r.TestDef!.Code}";
+            var label = $"{r.Sample!.SampleNo} {(r.Location != null ? r.Location.Name + " " : "")}{r.TestDef!.Code}";
             if (r.Sample.Status == SampleStatus.Void) throw new ValidationException($"{label}: the sample is void.");
             if (r.ReviewState != ReviewState.Pending) throw new ValidationException($"{label}: a result is already entered. Open the sample to change it.");
             ParsedResultValue parsed;
-            try { parsed = ParseOrThrow(e.RawValue!, r.TestDef.Kind); }
+            try { parsed = e.Readings is { Count: > 0 } ? FromReadings(r, e.Readings) : ParseOrThrow(e.RawValue!, r.TestDef.Kind); }
             catch (ValidationException ex) { throw new ValidationException($"{label}: {ex.Message}"); }
+            r.Readings = e.Readings is { Count: > 0 } ? string.Join(";", e.Readings.Select(x => x.ToString(System.Globalization.CultureInfo.InvariantCulture))) : "";
 
             SnapshotLimits(r);
             r.TestDate = e.TestDate ?? r.TestDate;
@@ -325,9 +451,13 @@ public class ResultService(LabDbContext db)
     }
 
     /// <summary>Received → InTesting → ResultsComplete → Reviewed, from the sample's results. Void is final.</summary>
-    public static SampleStatus ComputeStatus(SampleStatus current, IReadOnlyCollection<ReviewState> results)
+    public static SampleStatus ComputeStatus(SampleStatus current, IReadOnlyCollection<ReviewState> results) =>
+        ComputeStatus(current, true, results);
+
+    public static SampleStatus ComputeStatus(SampleStatus current, bool prepared, IReadOnlyCollection<ReviewState> results)
     {
         if (current == SampleStatus.Void) return current;
+        if (!prepared) return SampleStatus.NeedsPreparation;
         if (results.Count == 0 || results.All(r => r == ReviewState.Pending)) return SampleStatus.Received;
         if (results.Any(r => r == ReviewState.Pending)) return SampleStatus.InTesting;
         return results.All(r => r == ReviewState.Reviewed) ? SampleStatus.Reviewed : SampleStatus.ResultsComplete;
@@ -337,7 +467,7 @@ public class ResultService(LabDbContext db)
     {
         // Tracked results are returned as the same (already modified) instances.
         var sample = db.Samples.Include(s => s.Results).First(s => s.Id == sampleId);
-        sample.Status = ComputeStatus(sample.Status, sample.Results.Select(r => r.ReviewState).ToList());
+        sample.Status = ComputeStatus(sample.Status, sample.Prepared, sample.Results.Select(r => r.ReviewState).ToList());
     }
 
     // ------------------------------------------------------------------ helpers
@@ -376,16 +506,57 @@ public class ResultService(LabDbContext db)
     private void SnapshotLimits(TestResult result)
     {
         var sample = result.Sample!;
-        var limit = db.Limits
-            .Where(l => l.IsActive && l.TestDefId == result.TestDefId)
-            .Where(l => sample.ItemId != null ? l.ItemId == sample.ItemId : l.LocationId == sample.LocationId)
-            .AsEnumerable()
-            .OrderByDescending(l => l.SampleType == sample.SampleType)
-            .FirstOrDefault();
+        LimitConfig? limit;
+        if (result.LimitConfigId is { } cid)
+            limit = db.Limits.Find(cid);
+        else
+        {
+            var locationId = result.LocationId ?? sample.LocationId;
+            var sampleType = result.SampleType.Length > 0 ? result.SampleType : sample.SampleType;
+            limit = db.Limits
+                .Where(l => l.IsActive && l.TestDefId == result.TestDefId)
+                .Where(l => sample.ItemId != null ? l.ItemId == sample.ItemId : l.LocationId == locationId)
+                .AsEnumerable()
+                .OrderByDescending(l => l.SampleType == sampleType)
+                .FirstOrDefault();
+        }
         result.AlertLimit = limit?.Alert ?? "";
         result.ActionLimit = limit?.Action ?? "";
         result.SpecLimit = limit?.Spec ?? "";
-        result.Unit = !string.IsNullOrEmpty(limit?.Unit) ? limit!.Unit : result.TestDef!.Unit;
+        result.Unit = !string.IsNullOrEmpty(limit?.Unit) ? limit!.Unit
+            : DefaultUnit(sample.Category, result.SampleType.Length > 0 ? result.SampleType : sample.SampleType, result.TestDef!);
+    }
+
+    /// <summary>
+    /// Unit when none is configured, as MicroLIMS IncubationStepRecorder.DeriveBatchLocationUnit:
+    /// passive air CFU/plate/4 hours, surface CFU/25 cm2, swab CFU/25 cm2, rinse and water CFU/mL.
+    /// </summary>
+    public static string DefaultUnit(SampleCategory category, string sampleType, TestDef test)
+    {
+        if (test.Kind == ResultKind.PresenceAbsence) return "";
+        return (category, sampleType) switch
+        {
+            (SampleCategory.EnvironmentalMonitoring, EmSampleTypes.PassiveAirSample) => "CFU/plate/4 hours",
+            (SampleCategory.EnvironmentalMonitoring, EmSampleTypes.SurfaceAirSample) => "CFU/25 cm2",
+            (SampleCategory.AfterCleaning, "Swab") => "CFU/25 cm2",
+            (SampleCategory.AfterCleaning, "Rinse") => "CFU/mL",
+            (SampleCategory.Water, _) when test.Unit.Length == 0 => "CFU/mL",
+            _ => test.Unit,
+        };
+    }
+
+    /// <summary>
+    /// Plate readings → result, as MicroLIMS batch entry: the average; EM and After Cleaning report "&lt;1"
+    /// below 1, otherwise the average rounded to a whole number (away from zero). Water: rounded only.
+    /// </summary>
+    public static ParsedResultValue FromReadings(TestResult r, IReadOnlyList<decimal> readings)
+    {
+        if (r.TestDef!.Kind != ResultKind.Count) throw new ValidationException("Plate readings are only for count tests.");
+        if (readings.Any(x => x < 0)) throw new ValidationException("A plate reading cannot be negative.");
+        var avg = readings.Average();
+        var lessThanOne = avg < 1 && r.Sample!.Category is SampleCategory.EnvironmentalMonitoring or SampleCategory.AfterCleaning;
+        var reported = lessThanOne ? "<1" : Math.Round(avg, MidpointRounding.AwayFromZero).ToString("0", System.Globalization.CultureInfo.InvariantCulture);
+        return new ParsedResultValue(avg, null, false, reported);
     }
 
     private static ParsedResultValue ParseOrThrow(string raw, ResultKind kind)
@@ -396,6 +567,7 @@ public class ResultService(LabDbContext db)
 
     private static void Apply(TestResult result, ParsedResultValue parsed)
     {
+        if (parsed.Present == true && result.LocationId != null) parsed = parsed with { Normalized = "Detected" };
         result.RawValue = parsed.Normalized;
         result.NumericValue = parsed.Numeric;
         result.IsPresent = parsed.Present;

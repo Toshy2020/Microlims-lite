@@ -115,6 +115,10 @@ namespace MicroLimsLite.Api.Migrations
                     b.Property<int>("Category")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Grade")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -123,12 +127,22 @@ namespace MicroLimsLite.Api.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("GroupId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<int?>("ParentId")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("Positions")
                         .IsRequired()
@@ -140,7 +154,37 @@ namespace MicroLimsLite.Api.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("GroupId");
+
                     b.ToTable("Locations");
+                });
+
+            modelBuilder.Entity("MicroLimsLite.Core.LocationGroup", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Category")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Grade")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Category", "Name")
+                        .IsUnique();
+
+                    b.ToTable("Groups");
                 });
 
             modelBuilder.Entity("MicroLimsLite.Core.LookupItem", b =>
@@ -279,6 +323,9 @@ namespace MicroLimsLite.Api.Migrations
                     b.Property<DateTime?>("ExpDate")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("GroupId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int?>("ItemId")
                         .HasColumnType("INTEGER");
 
@@ -287,6 +334,9 @@ namespace MicroLimsLite.Api.Migrations
 
                     b.Property<DateTime?>("MfgDate")
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("Prepared")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("PreviousBatch")
                         .IsRequired()
@@ -326,6 +376,13 @@ namespace MicroLimsLite.Api.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("StorageCondition")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("StorageHours")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Supplier")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -335,6 +392,8 @@ namespace MicroLimsLite.Api.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("GroupId");
 
                     b.HasIndex("ItemId");
 
@@ -466,6 +525,12 @@ namespace MicroLimsLite.Api.Migrations
                     b.Property<bool>("IsTntc")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("LimitConfigId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("LocationId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<double?>("NumericValue")
                         .HasColumnType("REAL");
 
@@ -480,6 +545,10 @@ namespace MicroLimsLite.Api.Migrations
                     b.Property<DateTime?>("ReadDate")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Readings")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("ReviewState")
                         .HasColumnType("INTEGER");
 
@@ -492,6 +561,10 @@ namespace MicroLimsLite.Api.Migrations
 
                     b.Property<int>("SampleId")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("SampleType")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("SpecLimit")
                         .IsRequired()
@@ -511,6 +584,8 @@ namespace MicroLimsLite.Api.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("LocationId");
 
                     b.HasIndex("SampleId");
 
@@ -576,6 +651,15 @@ namespace MicroLimsLite.Api.Migrations
                     b.Navigation("TestDef");
                 });
 
+            modelBuilder.Entity("MicroLimsLite.Core.Location", b =>
+                {
+                    b.HasOne("MicroLimsLite.Core.LocationGroup", "GroupRef")
+                        .WithMany()
+                        .HasForeignKey("GroupId");
+
+                    b.Navigation("GroupRef");
+                });
+
             modelBuilder.Entity("MicroLimsLite.Core.ResultHistory", b =>
                 {
                     b.HasOne("MicroLimsLite.Core.TestResult", null)
@@ -587,6 +671,10 @@ namespace MicroLimsLite.Api.Migrations
 
             modelBuilder.Entity("MicroLimsLite.Core.Sample", b =>
                 {
+                    b.HasOne("MicroLimsLite.Core.LocationGroup", "GroupRef")
+                        .WithMany()
+                        .HasForeignKey("GroupId");
+
                     b.HasOne("MicroLimsLite.Core.Item", "Item")
                         .WithMany()
                         .HasForeignKey("ItemId");
@@ -594,6 +682,8 @@ namespace MicroLimsLite.Api.Migrations
                     b.HasOne("MicroLimsLite.Core.Location", "Location")
                         .WithMany()
                         .HasForeignKey("LocationId");
+
+                    b.Navigation("GroupRef");
 
                     b.Navigation("Item");
 
@@ -611,6 +701,10 @@ namespace MicroLimsLite.Api.Migrations
 
             modelBuilder.Entity("MicroLimsLite.Core.TestResult", b =>
                 {
+                    b.HasOne("MicroLimsLite.Core.Location", "Location")
+                        .WithMany()
+                        .HasForeignKey("LocationId");
+
                     b.HasOne("MicroLimsLite.Core.Sample", "Sample")
                         .WithMany("Results")
                         .HasForeignKey("SampleId")
@@ -622,6 +716,8 @@ namespace MicroLimsLite.Api.Migrations
                         .HasForeignKey("TestDefId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Location");
 
                     b.Navigation("Sample");
 

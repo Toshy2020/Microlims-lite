@@ -53,11 +53,33 @@ public class Location
 {
     public int Id { get; set; }
     public SampleCategory Category { get; set; }
+    /// <summary>Name of the group (kept in step with <see cref="GroupRef"/>, for display and filtering).</summary>
     public string Group { get; set; } = "";
+    public int? GroupId { get; set; }
+    public LocationGroup? GroupRef { get; set; }
     public string Name { get; set; } = "";
+    /// <summary>Water: where the point is (MicroLIMS WaterSamplingPoint.Location).</summary>
+    public string Description { get; set; } = "";
     public string SubType { get; set; } = "";
     public string Grade { get; set; } = "";
+    /// <summary>EM: "Room" or "LAF" (MicroLIMS RoomKind); an LAF sits in a parent room.</summary>
+    public string Kind { get; set; } = "";
+    public int? ParentId { get; set; }
     public string Positions { get; set; } = ""; // comma-separated
+    public bool IsActive { get; set; } = true;
+}
+
+/// <summary>
+/// Water system, EM department or after-cleaning machine (MicroLIMS WaterDepartment / Department / Machine).
+/// One monitoring sample is received per group and covers the locations chosen at preparation.
+/// </summary>
+public class LocationGroup
+{
+    public int Id { get; set; }
+    public SampleCategory Category { get; set; }
+    public string Name { get; set; } = "";
+    /// <summary>EM department class (e.g. D).</summary>
+    public string Grade { get; set; } = "";
     public bool IsActive { get; set; } = true;
 }
 
@@ -108,6 +130,14 @@ public class Sample
     /// <summary>Received at.</summary>
     public DateTime CreatedAt { get; set; }
     public SampleStatus Status { get; set; }
+    /// <summary>Water system / EM department / machine of a monitoring sample.</summary>
+    public int? GroupId { get; set; }
+    public LocationGroup? GroupRef { get; set; }
+    /// <summary>False until the locations are chosen (MicroLIMS "needs preparation").</summary>
+    public bool Prepared { get; set; } = true;
+    /// <summary>Water: "Refrigerator" or "RoomTemperature".</summary>
+    public string StorageCondition { get; set; } = "";
+    public int? StorageHours { get; set; }
     public string ControlNumber { get; set; } = "";
     public string CauseOfTesting { get; set; } = "";
     public string ProductionStage { get; set; } = "";
@@ -140,6 +170,14 @@ public class TestResult
     public Sample? Sample { get; set; }
     public int TestDefId { get; set; }
     public TestDef? TestDef { get; set; }
+    /// <summary>Monitoring location (water point, room / LAF, machine part) this result is for.</summary>
+    public int? LocationId { get; set; }
+    public Location? Location { get; set; }
+    /// <summary>The configuration (limits row) chosen at preparation.</summary>
+    public int? LimitConfigId { get; set; }
+    public string SampleType { get; set; } = "";
+    /// <summary>Plate readings, ";"-separated, whose average is the result.</summary>
+    public string Readings { get; set; } = "";
     public string RawValue { get; set; } = "";
     public decimal? NumericValue { get; set; }
     public bool? IsPresent { get; set; }

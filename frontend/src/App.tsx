@@ -1,0 +1,123 @@
+import { useCallback, useEffect, useState } from "react";
+import { NavLink, Navigate, Route, Routes } from "react-router-dom";
+import {
+  AppBar, Box, Button, CircularProgress, Divider, Drawer, List, ListItemButton, ListItemIcon, ListItemText,
+  Menu, MenuItem, Toolbar, Typography,
+} from "@mui/material";
+import DashboardIcon from "@mui/icons-material/SpaceDashboardOutlined";
+import EditNoteIcon from "@mui/icons-material/EditNoteOutlined";
+import SearchIcon from "@mui/icons-material/ManageSearchOutlined";
+import TimelineIcon from "@mui/icons-material/TimelineOutlined";
+import AssessmentIcon from "@mui/icons-material/AssessmentOutlined";
+import SettingsIcon from "@mui/icons-material/SettingsOutlined";
+import AccountCircle from "@mui/icons-material/AccountCircleOutlined";
+import { api } from "./lib/api";
+import type { Me } from "./lib/types";
+import { AuthContext } from "./auth";
+import LoginPage from "./pages/LoginPage";
+import DashboardPage from "./pages/DashboardPage";
+import EnterResultsPage from "./pages/EnterResultsPage";
+import SearchPage from "./pages/SearchPage";
+import TrendsPage from "./pages/TrendsPage";
+import ReportsPage from "./pages/ReportsPage";
+import SetupPage from "./pages/SetupPage";
+import ChangePasswordDialog from "./components/ChangePasswordDialog";
+
+const DRAWER = 220;
+
+export default function App() {
+  const [me, setMe] = useState<Me | null | undefined>(undefined);
+  const [needsFirstUser, setNeedsFirstUser] = useState(false);
+
+  const refresh = useCallback(async () => {
+    try {
+      const status = await api.get<{ needsFirstUser: boolean }>("/api/setup/status");
+      setNeedsFirstUser(status.needsFirstUser);
+      if (status.needsFirstUser) return setMe(null);
+      setMe(await api.get<Me>("/api/auth/me"));
+    } catch {
+      setMe(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+    const onUnauthorized = () => setMe(null);
+    window.addEventListener("mll:unauthorized", onUnauthorized);
+    return () => window.removeEventListener("mll:unauthorized", onUnauthorized);
+  }, [refresh]);
+
+  if (me === undefined)
+    return <Box sx={{ display: "grid", placeItems: "center", height: "100vh" }}><CircularProgress /></Box>;
+  if (me === null) return <LoginPage firstRun={needsFirstUser} onLoggedIn={(m) => { setNeedsFirstUser(false); setMe(m); }} />;
+
+  const logout = async () => {
+    await api.post("/api/auth/logout");
+    setMe(null);
+  };
+
+  return (
+    <AuthContext.Provider value={{ me, logout }}>
+      <Shell me={me} logout={logout}>
+        <Routes>
+          <Route path="/" element={<DashboardPage />} />
+          <Route path="/enter" element={<EnterResultsPage />} />
+          <Route path="/search" element={<SearchPage />} />
+          <Route path="/trends" element={<TrendsPage />} />
+          <Route path="/reports" element={<ReportsPage />} />
+          {me.role === "Supervisor" && <Route path="/setup" element={<SetupPage />} />}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Shell>
+    </AuthContext.Provider>
+  );
+}
+
+function Shell({ me, logout, children }: { me: Me; logout: () => void; children: React.ReactNode }) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const [pwOpen, setPwOpen] = useState(false);
+  const nav = [
+    { to: "/", label: "Dashboard", icon: <DashboardIcon /> },
+    { to: "/enter", label: "Enter Results", icon: <EditNoteIcon /> },
+    { to: "/search", label: "Search", icon: <SearchIcon /> },
+    { to: "/trends", label: "Trends", icon: <TimelineIcon /> },
+    { to: "/reports", label: "Reports & Export", icon: <AssessmentIcon /> },
+    ...(me.role === "Supervisor" ? [{ to: "/setup", label: "Setup", icon: <SettingsIcon /> }] : []),
+  ];
+  return (
+    <Box sx={{ display: "flex", minHeight: "100vh" }}>
+      <AppBar position="fixed" sx={{ zIndex: (t) => t.zIndex.drawer + 1 }}>
+        <Toolbar variant="dense">
+          <Box component="img" src="/favicon.svg" alt="" sx={{ width: 26, height: 26, mr: 1.5, borderRadius: 1, outline: "1px solid rgba(255,255,255,.4)" }} />
+          <Typography variant="h6" sx={{ flexGrow: 1, color: "inherit" }}>MicroLIMS Lite</Typography>
+          <Button color="inherit" startIcon={<AccountCircle />} onClick={(e) => setAnchor(e.currentTarget)}>
+            {me.displayName} · {me.role}
+          </Button>
+          <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
+            <MenuItem onClick={() => { setAnchor(null); setPwOpen(true); }}>Change password</MenuItem>
+            <MenuItem onClick={() => { setAnchor(null); logout(); }}>Log out</MenuItem>
+          </Menu>
+        </Toolbar>
+      </AppBar>
+      <Drawer variant="permanent" sx={{ width: DRAWER, flexShrink: 0, "& .MuiDrawer-paper": { width: DRAWER, boxSizing: "border-box", borderRight: "1px solid #e5e7eb" } }}>
+        <Toolbar variant="dense" />
+        <List sx={{ px: 1 }}>
+          {nav.map((n) => (
+            <ListItemButton key={n.to} component={NavLink} to={n.to} end={n.to === "/"}
+              sx={{ borderRadius: 1, mb: 0.5, "&.active": { bgcolor: "rgba(92,20,119,.08)", color: "primary.main", "& .MuiListItemIcon-root": { color: "primary.main" } } }}>
+              <ListItemIcon sx={{ minWidth: 36 }}>{n.icon}</ListItemIcon>
+              <ListItemText primary={n.label} slotProps={{ primary: { variant: "body2", sx: { fontWeight: 600 } } }} />
+            </ListItemButton>
+          ))}
+        </List>
+        <Divider />
+        <Typography variant="caption" color="text.secondary" sx={{ p: 2 }}>Internal tracking tool · not a GMP record</Typography>
+      </Drawer>
+      <Box component="main" sx={{ flexGrow: 1, p: 3, minWidth: 0 }}>
+        <Toolbar variant="dense" />
+        {children}
+      </Box>
+      <ChangePasswordDialog open={pwOpen} onClose={() => setPwOpen(false)} />
+    </Box>
+  );
+}

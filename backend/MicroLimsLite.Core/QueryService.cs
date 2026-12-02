@@ -146,13 +146,14 @@ public static class QueryService
         if (f.TestDefId is null) throw new ValidationException("Choose a test to trend.");
         var rows = Rows(db, f).OrderBy(r => r.SampledAt).ThenBy(r => r.Id).ToList();
         return rows
-            .GroupBy(r => r.ItemId is { } i ? $"item:{i}" : $"loc:{r.LocationId}")
+            .GroupBy(r => r.ItemId is { } i ? $"item:{i}" : $"loc:{r.LocationId}|{r.SamplingPosition}")
             .Select(g =>
             {
                 var list = g.ToList();
                 var latest = list[^1];
-                var label = latest.Category is SampleCategory.EnvironmentalMonitoring or SampleCategory.AfterCleaning or SampleCategory.Water
-                    ? $"{latest.Group} / {latest.Subject}" : latest.Subject;
+                var label = latest.ItemId != null || string.IsNullOrEmpty(latest.Group) || latest.Group == latest.Subject
+                    ? latest.Subject : $"{latest.Group} / {latest.Subject}";
+                if (!string.IsNullOrEmpty(latest.SamplingPosition)) label += $" · {latest.SamplingPosition}";
                 return new TrendSeries(g.Key, label,
                     list.Select(r => new TrendPoint(r.SampledAt, ChartValue(r), r.Result, r.Status, r.SampleNo, r.Id, r.SamplingPosition)).ToList(),
                     latest.AlertLimit, latest.ActionLimit, latest.SpecLimit,

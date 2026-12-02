@@ -128,7 +128,7 @@ public class ResultService(LabDbContext db)
             if (reason.Length == 0) throw new ValidationException("A reason is required to change another analyst's result.");
         }
 
-        var now = DateTime.UtcNow;
+        var now = DateTime.Now;
         var parsed = ParseOrThrow(update.RawValue, result.TestDef!.Kind);
         void Log(string field, string oldV, string newV)
         {
@@ -151,7 +151,7 @@ public class ResultService(LabDbContext db)
         if (!user.IsSupervisor) throw new ForbiddenException("Only supervisors can review results.");
         var ids = resultIds.ToList();
         var results = db.Results.Where(r => ids.Contains(r.Id) && r.ReviewState == ReviewState.Entered).ToList();
-        var now = DateTime.UtcNow;
+        var now = DateTime.Now;
         foreach (var r in results)
         {
             r.ReviewState = ReviewState.Reviewed;
@@ -165,7 +165,7 @@ public class ResultService(LabDbContext db)
 
     private Sample BuildSample(SampleCategory category, int? itemId, int? locationId, DateTime sampledAt, CurrentUser user)
     {
-        var sample = new Sample { Category = category, SampledAt = sampledAt, CreatedBy = user.Username, CreatedAt = DateTime.UtcNow };
+        var sample = new Sample { Category = category, SampledAt = sampledAt, CreatedBy = user.Username, CreatedAt = DateTime.Now };
         if (sampledAt == default) throw new ValidationException("Sample date is required.");
         if (sampledAt > DateTime.Now.AddDays(1)) throw new ValidationException("Sample date cannot be in the future.");
         if (Categories.UsesItem(category))
@@ -205,7 +205,7 @@ public class ResultService(LabDbContext db)
             ReadDate = readDate,
             OrganismText = organism?.Trim() ?? "",
             Analyst = user.Username,
-            EnteredAt = DateTime.UtcNow,
+            EnteredAt = DateTime.Now,
         };
         try
         {

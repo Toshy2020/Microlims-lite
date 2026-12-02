@@ -143,7 +143,7 @@ public static class ReportEndpoints
             if (string.IsNullOrWhiteSpace(req.Name)) throw new ValidationException("Give the report a name.");
             var json = ctx.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>>().Value.SerializerOptions;
             var existing = db.SavedReports.FirstOrDefault(r => r.Name == req.Name.Trim());
-            var report = existing ?? new SavedReport { Name = req.Name.Trim(), CreatedBy = p.Identity!.Name!, CreatedAt = DateTime.UtcNow };
+            var report = existing ?? new SavedReport { Name = req.Name.Trim(), CreatedBy = p.Identity!.Name!, CreatedAt = DateTime.Now };
             report.DefinitionJson = JsonSerializer.Serialize(req.Definition, json);
             if (existing is null) db.SavedReports.Add(report);
             db.SaveChanges();
@@ -185,7 +185,7 @@ public static class ReportEndpoints
                     .Select(l => new object?[] { l.Id, l.TestDef!.Code, l.Item?.Name, l.Location is null ? null : $"{l.Location.Group} / {l.Location.Name}", l.SampleType, l.Alert, l.Action, l.Spec, l.Unit, l.IsActive }));
             Excel.AddSheet(wb, "Tests", "Tests", sub, ["Id", "Code", "Name", "Type", "Unit", "Active"],
                 db.Tests.AsNoTracking().ToList().Select(t => new object?[] { t.Id, t.Code, t.Name, t.Kind.ToString(), t.Unit, t.IsActive }));
-            Excel.AddSheet(wb, "History", "Change history", sub, ["Result Id", "At (UTC)", "By", "Action", "Field", "Old", "New", "Reason"],
+            Excel.AddSheet(wb, "History", "Change history", sub, ["Result Id", "At", "By", "Action", "Field", "Old", "New", "Reason"],
                 db.History.AsNoTracking().OrderBy(h => h.Id).ToList().Select(h => new object?[] { h.TestResultId, h.At, h.By, h.Action, h.Field, h.OldValue, h.NewValue, h.Reason }));
             return Excel.File(wb, "MicroLIMS Lite full export");
         });

@@ -235,7 +235,7 @@ public static class RegisterQueries
     {
         if (f.Categories is { Count: > 0 } cats) q = q.Where(s => cats.Contains(s.Category));
         if (f.Status is { } st) q = q.Where(s => s.Status == st);
-        if (f.OpenOnly) q = q.Where(s => s.Status == SampleStatus.Received || s.Status == SampleStatus.InTesting);
+        if (f.OpenOnly) q = q.Where(s => s.Status == SampleStatus.NeedsPreparation || s.Status == SampleStatus.Received || s.Status == SampleStatus.InTesting);
         if (!string.IsNullOrWhiteSpace(f.Group)) q = q.Where(s => (s.GroupRef != null && s.GroupRef.Name == f.Group) || (s.Location != null && s.Location.Group == f.Group));
         if (f.From is { } from) q = q.Where(s => s.CreatedAt >= from.Date);
         if (f.To is { } to) { var end = to.Date.AddDays(1); q = q.Where(s => s.CreatedAt < end); }

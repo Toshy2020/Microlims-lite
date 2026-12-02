@@ -164,6 +164,14 @@ namespace MicroLimsLite.Api.Migrations
                 ""LocationId"" = (SELECT s.""LocationId"" FROM ""Samples"" s WHERE s.""Id"" = ""Results"".""SampleId""),
                 ""SampleType"" = (SELECT s.""SampleType"" FROM ""Samples"" s WHERE s.""Id"" = ""Results"".""SampleId"")
                 WHERE ""SampleId"" IN (SELECT ""Id"" FROM ""Samples"" WHERE ""LocationId"" IS NOT NULL);");
+            // Link each moved result to its location's configuration (limits, sample type → default unit).
+            migrationBuilder.Sql(@"UPDATE ""Results"" SET ""LimitConfigId"" =
+                (SELECT l.""Id"" FROM ""Limits"" l WHERE l.""LocationId"" = ""Results"".""LocationId"" AND l.""TestDefId"" = ""Results"".""TestDefId""
+                 ORDER BY (l.""SampleType"" = ""Results"".""SampleType"") DESC, l.""Id"" LIMIT 1)
+                WHERE ""LocationId"" IS NOT NULL;");
+            migrationBuilder.Sql(@"UPDATE ""Results"" SET ""SampleType"" =
+                (SELECT l.""SampleType"" FROM ""Limits"" l WHERE l.""Id"" = ""Results"".""LimitConfigId"")
+                WHERE ""LimitConfigId"" IS NOT NULL AND ""SampleType"" = '';");
         }
 
         /// <inheritdoc />

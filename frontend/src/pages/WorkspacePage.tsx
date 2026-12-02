@@ -14,7 +14,7 @@ import SampleDialog, { LivePreview, ResultValueInput, toEntry } from "../compone
 
 type Tile = { key: string; label: string; filter: Partial<SampleFilter>; count: (c: Record<string, number>) => number };
 const TILES: Tile[] = [
-  { key: "open", label: "Waiting for results", filter: { openOnly: true }, count: (c) => (c.Received ?? 0) + (c.InTesting ?? 0) },
+  { key: "open", label: "Open (waiting)", filter: { openOnly: true }, count: (c) => (c.NeedsPreparation ?? 0) + (c.Received ?? 0) + (c.InTesting ?? 0) },
   ...SAMPLE_STATUSES.map((s) => ({ key: s.value, label: s.label, filter: { status: s.value }, count: (c: Record<string, number>) => c[s.value] ?? 0 })),
   { key: "all", label: "All", filter: {}, count: (c) => Object.values(c).reduce((a, b) => a + b, 0) },
 ];
@@ -98,7 +98,7 @@ export default function WorkspacePage() {
       <Paper sx={{ mb: 2 }}>
         <Tabs value={tab} onChange={(_, v) => setTab(v)}>
           <Tab value="register" label="Sample register" />
-          <Tab value="grid" label={`Enter results${data ? ` (${(data.counts.Received ?? 0) + (data.counts.InTesting ?? 0)} samples)` : ""}`} />
+          <Tab value="grid" label={`Enter results${data ? ` (${(data.counts.Received ?? 0) + (data.counts.InTesting ?? 0)} sample(s))` : ""}`} />
         </Tabs>
       </Paper>
 

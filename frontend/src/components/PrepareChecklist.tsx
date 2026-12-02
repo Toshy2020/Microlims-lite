@@ -48,7 +48,7 @@ export function PrepareChecklist({ groupId, category, value, onChange }: {
           </TextField>
           {value.storageCondition === "Refrigerator" && (
             <TextField required type="number" label="Storage time (hours)" value={value.storageHours} sx={{ width: 180 }}
-              onChange={(e) => onChange({ ...value, storageHours: e.target.value })} slotProps={{ htmlInput: { min: 0 } }} />
+              onChange={(e) => onChange({ ...value, storageHours: e.target.value })} slotProps={{ htmlInput: { min: 0 }, inputLabel: { shrink: true } }} />
           )}
         </Stack>
       )}

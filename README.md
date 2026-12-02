@@ -85,7 +85,7 @@ The same image runs on any Docker host (Railway, Fly.io, Azure App Service, a co
 | Screen | What you do there |
 |---|---|
 | **Dashboard** | Results this week, excursions in the last 30 days, results waiting for review, excursions per month, latest excursions. |
-| **Workspace** | One tab per lab area: Finished Products · Raw & Packaging Materials · Water · EM · After Cleaning. **Receive samples** opens a multi-row grid (one row per sample; paste rows from Excel into the first column). Each sample gets the tests set up for its item or location, waiting for results. Status tiles (waiting, received, in testing, results complete, reviewed, void) filter the **sample register**; click a sample to enter its results, edit its details, review or void it. **Enter results** lists every test waiting in the area, sorted by test, so a column of counts can be typed straight down (Enter moves down). |
+| **Workspace** | One tab per lab area: Finished Products · Raw & Packaging Materials · Water · EM · After Cleaning. **Receive samples** opens a multi-row grid (paste rows from Excel into the first column). Products and materials: one row per batch, with the item's tests. **Water / EM / After Cleaning work as in the full MicroLIMS:** one sample per water system, department or machine; **Choose locations** on the row opens the preparation checklist (rooms, sampling points or machine parts, and for water the storage condition) — or leave it, and the sample waits as *Needs preparation* until someone prepares it from the sample panel. Status tiles filter the **sample register**; click a sample to prepare it, enter results per location, edit details, review or void it. **Enter results** lists every waiting test in the area, sorted by test, so a column can be typed straight down. |
 | **Search** | Free text (sample ID, batch, room, organism…) plus filters. Click a row for the full sample, its change history, editing and review. Supervisors can tick rows and mark them reviewed. Export to Excel, CSV or PDF. |
 | **Trends** | Results over time for one test, with alert / action / spec lines. Pick several locations to overlay them. Summary statistics under the chart. Export PNG, Excel or PDF. |
 | **Reports & Export** | Ready-made reports (monthly EM by room, EM by grade, water per point, after-cleaning by machine, excursion list, product batches, raw materials by supplier, pending review) or build your own: filters, grouping, columns, chart. Save reports for reuse. Export Excel, CSV, PDF, or **all data** as one workbook. |
@@ -94,6 +94,13 @@ The same image runs on any Docker host (Railway, Fly.io, Azure App Service, a co
 ### Sample status
 
 **Received** (no results yet) → **In testing** (some results) → **Results complete** (all entered) → **Reviewed** (all reviewed by a supervisor). A supervisor can **void** a sample with a reason: it stays in the register, but its results leave search, trends and reports. Details can be corrected by the receiver while the sample is still *Received*, and by a supervisor afterwards (with a reason). Every change is in the sample's history.
+
+### Water, EM and After Cleaning (as in the full MicroLIMS)
+
+- **Setup → Locations:** water systems → sampling points (code, where it is) → tests and limits; departments (class) → rooms or LAF units (grade, parent room) → sample type, test and limits; machines → parts → swab / rinse count tests and pathogen tests.
+- **Receive** one sample per water system / department / machine (cause, sampled by, control no., sampled at; water: quantity; after cleaning: previous product and batch, required).
+- **Prepare**: tick the locations; each brings its configured tests. Water also records storage (room temperature, or refrigerator with hours).
+- **Results per location:** type the plate readings separated by commas ("12, 15"); the average is the result, rounded — EM and After Cleaning show **"<1"** below 1. Pathogens are **Absent / Detected**. Without a configured unit: passive air CFU/plate/4 hours, surface and swab CFU/25 cm2, rinse and water CFU/mL.
 
 ### Entering values
 
@@ -110,7 +117,7 @@ The same image runs on any Docker host (Railway, Fly.io, Azure App Service, a co
 | **Out of spec** | Above the spec limit, or *Present* when the spec is *Absent* |
 | **No limits** | No limits configured for this test on this item / location — set them in *Setup → Limits* |
 
-Limits accept the same text as the full MicroLIMS: `50`, `NMT 50`, `NLT 10`, `10-50`, `6.0 ± 0.5`. A value equal to a limit is within it. The limits in force when a result is entered are stored with the result, so changing a limit later does not rewrite history.
+Limits accept the same text as the full MicroLIMS: `50`, `NMT 50`, `NLT 10`, `10-50`, `6.0 ± 0.5`. Thousands separators work (`NMT 1,000`) — this fixes a bug in the MicroLIMS original, where `NMT 1,000` was read as NMT 1. A value equal to a limit is within it. The limits in force when a result is entered are stored with the result, so changing a limit later does not rewrite history.
 
 ### Who can change what
 

@@ -226,7 +226,7 @@ public static class ReportEndpoints
                 resultsThisWeek = recent.Count(r => r.SampledAt >= weekStart),
                 excursions30d = recent.Count(r => r.SampledAt >= since && QueryService.ExcursionStatuses.Contains(r.Status)),
                 pendingReview = db.Results.Count(r => r.ReviewState == ReviewState.Entered && r.Sample!.Status != SampleStatus.Void),
-                awaitingResults = db.Samples.Count(s => s.Status == SampleStatus.Received || s.Status == SampleStatus.InTesting),
+                awaitingResults = db.Samples.Count(s => s.Status == SampleStatus.NeedsPreparation || s.Status == SampleStatus.Received || s.Status == SampleStatus.InTesting),
                 pendingTests = db.Results.Count(r => r.ReviewState == ReviewState.Pending && r.Sample!.Status != SampleStatus.Void),
                 noLimits30d = recent.Count(r => r.SampledAt >= since && r.Status == ResultStatus.LimitsNotConfigured),
                 byMonth = Enumerable.Range(0, 6).Select(i => sixMonths.AddMonths(i)).Select(m => new

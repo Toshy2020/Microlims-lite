@@ -28,7 +28,7 @@ export default function ChangePasswordDialog({ open, onClose }: { open: boolean;
           {done ? <Alert severity="success">Password changed.</Alert> : (
             <>
               <TextField label="Current password" type="password" value={current} onChange={(e) => setCurrent(e.target.value)} />
-              <TextField label="New password" type="password" value={next} onChange={(e) => setNext(e.target.value)} helperText="At least 6 characters" />
+              <TextField label="New password" type="password" value={next} onChange={(e) => setNext(e.target.value)} helperText="At least 8 characters" />
             </>
           )}
         </Stack>

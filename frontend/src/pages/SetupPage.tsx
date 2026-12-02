@@ -118,7 +118,7 @@ export default function SetupPage() {
     ...(isNew ? [{ key: "username", label: "Username", required: true }] : []),
     { key: "displayName", label: "Full name" },
     { key: "role", label: "Role", type: "select", options: [{ value: "Analyst", label: "Analyst" }, { value: "Supervisor", label: "Supervisor" }] },
-    { key: "password", label: isNew ? "Password (min 6 characters)" : "New password (leave blank to keep)", type: "password", required: isNew },
+    { key: "password", label: isNew ? "Password (min 8 characters)" : "New password (leave blank to keep)", type: "password", required: isNew },
     { key: "isActive", label: "Active", type: "bool" },
   ];
 

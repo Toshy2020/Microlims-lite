@@ -1,5 +1,8 @@
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using MicroLimsLite.Api;
 using MicroLimsLite.Core;
@@ -16,8 +19,37 @@ Directory.CreateDirectory(dataDir);
 var connectionString = builder.Configuration.GetConnectionString("Default")
                        ?? $"Data Source={Path.Combine(dataDir, "microlims-lite.db")}";
 
+// "Port" also picks up the PORT variable that cloud hosts (e.g. Render) set.
 if (builder.Configuration["Urls"] is null && Environment.GetEnvironmentVariable("ASPNETCORE_URLS") is null)
     builder.WebHost.UseUrls($"http://0.0.0.0:{builder.Configuration["Port"] ?? "8000"}");
+
+// Keep cookie-signing keys with the data, so logins survive restarts and redeploys.
+builder.Services.AddDataProtection()
+    .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(dataDir, "keys")))
+    .SetApplicationName("MicroLimsLite");
+
+// Behind a hosting proxy (Render, etc.) trust X-Forwarded-Proto so the app knows the request was HTTPS.
+var behindProxy = builder.Configuration.GetValue<bool>("BehindProxy");
+if (behindProxy)
+{
+    builder.Services.Configure<ForwardedHeadersOptions>(o =>
+    {
+        o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        o.KnownIPNetworks.Clear();
+        o.KnownProxies.Clear();
+    });
+}
+
+var loginLimit = builder.Configuration.GetValue("LoginAttemptsPerMinute", 10);
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = 429;
+    o.OnRejected = async (ctx, ct) =>
+        await ctx.HttpContext.Response.WriteAsJsonAsync(new { error = "Too many attempts. Wait a minute and try again." }, ct);
+    o.AddPolicy("login", http => RateLimitPartition.GetFixedWindowLimiter(
+        http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = loginLimit, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+});
 
 builder.Services.AddDbContext<LabDbContext>(o => o.UseSqlite(connectionString, s => s.MigrationsAssembly("MicroLimsLite.Api")));
 builder.Services.AddScoped<ResultService>();
@@ -33,6 +65,7 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         o.Cookie.Name = "microlims-lite";
         o.Cookie.HttpOnly = true;
         o.Cookie.SameSite = SameSiteMode.Strict;
+        o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
         o.SlidingExpiration = true;
         o.ExpireTimeSpan = TimeSpan.FromHours(12);
         o.Events.OnRedirectToLogin = ctx => { ctx.Response.StatusCode = 401; return Task.CompletedTask; };
@@ -50,12 +83,24 @@ using (var scope = app.Services.CreateScope())
     SeedImporter.ImportIfEmpty(db);
 }
 
+if (behindProxy) app.UseForwardedHeaders();
+app.Use(async (ctx, next) =>
+{
+    var h = ctx.Response.Headers;
+    h["X-Content-Type-Options"] = "nosniff";
+    h["X-Frame-Options"] = "DENY";
+    h["Referrer-Policy"] = "same-origin";
+    if (ctx.Request.IsHttps) h["Strict-Transport-Security"] = "max-age=31536000";
+    await next();
+});
 app.UseMiddleware<ErrorMiddleware>();
 app.UseDefaultFiles();
 app.UseStaticFiles();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
+app.MapGet("/api/health", (LabDbContext db) => db.Database.CanConnect() ? Results.Ok(new { status = "ok" }) : Results.StatusCode(503));
 app.MapAuthEndpoints();
 app.MapMasterDataEndpoints();
 app.MapResultEndpoints();

@@ -14,7 +14,11 @@ public class ApiFactory : WebApplicationFactory<Program>
     {
         builder.UseSetting("DataDirectory", DataDir);
         builder.UseSetting("Urls", "http://127.0.0.1:0");
+        builder.UseSetting("LoginAttemptsPerMinute", "1000");
+        foreach (var (k, v) in Settings) builder.UseSetting(k, v);
     }
+
+    protected virtual IEnumerable<(string, string)> Settings => [];
 
     public HttpClient NewClient() => CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
 }
@@ -29,18 +33,18 @@ public class ApiTests : IClassFixture<ApiFactory>
         var c = _f.NewClient();
         var status = await c.GetFromJsonAsync<JsonElement>("/api/setup/status");
         if (status.GetProperty("needsFirstUser").GetBoolean())
-            (await c.PostAsJsonAsync("/api/setup/first-user", new { username = "Sue", displayName = "Sue S", password = "secret1" })).EnsureSuccessStatusCode();
+            (await c.PostAsJsonAsync("/api/setup/first-user", new { username = "Sue", displayName = "Sue S", password = "secret-one" })).EnsureSuccessStatusCode();
         else
-            (await c.PostAsJsonAsync("/api/auth/login", new { username = "sue", password = "secret1" })).EnsureSuccessStatusCode();
+            (await c.PostAsJsonAsync("/api/auth/login", new { username = "sue", password = "secret-one" })).EnsureSuccessStatusCode();
         return c;
     }
 
     private async Task<HttpClient> Analyst()
     {
         var sup = await Supervisor();
-        await sup.PostAsJsonAsync("/api/users", new { username = "ana", displayName = "Ana", role = "Analyst", password = "secret2" });
+        await sup.PostAsJsonAsync("/api/users", new { username = "ana", displayName = "Ana", role = "Analyst", password = "secret-two" });
         var c = _f.NewClient();
-        (await c.PostAsJsonAsync("/api/auth/login", new { username = "ana", password = "secret2" })).EnsureSuccessStatusCode();
+        (await c.PostAsJsonAsync("/api/auth/login", new { username = "ana", password = "secret-two" })).EnsureSuccessStatusCode();
         return c;
     }
 
@@ -56,7 +60,7 @@ public class ApiTests : IClassFixture<ApiFactory>
     {
         await Supervisor();
         var c = _f.NewClient();
-        var again = await c.PostAsJsonAsync("/api/setup/first-user", new { username = "eve", displayName = "", password = "secret9" });
+        var again = await c.PostAsJsonAsync("/api/setup/first-user", new { username = "eve", displayName = "", password = "secret-nine" });
         Assert.Equal(HttpStatusCode.Forbidden, again.StatusCode);
         var bad = await c.PostAsJsonAsync("/api/auth/login", new { username = "sue", password = "nope" });
         Assert.Equal(HttpStatusCode.Unauthorized, bad.StatusCode);
@@ -139,5 +143,36 @@ public class ApiTests : IClassFixture<ApiFactory>
 
         var dash = await ana.GetFromJsonAsync<JsonElement>("/api/dashboard");
         Assert.True(dash.GetProperty("pendingReview").GetInt32() >= 1);
+    }
+}
+
+public class PublicServerFactory : ApiFactory
+{
+    protected override IEnumerable<(string, string)> Settings => [("SetupKey", "lab-key-123"), ("LoginAttemptsPerMinute", "3")];
+}
+
+public class PublicServerTests(PublicServerFactory f) : IClassFixture<PublicServerFactory>
+{
+    [Fact]
+    public async Task FirstUser_RequiresSetupKey_AndLoginIsRateLimited()
+    {
+        var c = f.NewClient();
+        var status = await c.GetFromJsonAsync<JsonElement>("/api/setup/status");
+        Assert.True(status.GetProperty("setupKeyRequired").GetBoolean());
+
+        var noKey = await c.PostAsJsonAsync("/api/setup/first-user", new { username = "boss", displayName = "", password = "long-enough" });
+        Assert.Equal(HttpStatusCode.Forbidden, noKey.StatusCode);
+        var shortPw = await c.PostAsJsonAsync("/api/setup/first-user", new { username = "boss", displayName = "", password = "short", setupKey = "lab-key-123" });
+        Assert.Equal(HttpStatusCode.BadRequest, shortPw.StatusCode);
+        // third attempt this minute is still allowed
+        (await c.PostAsJsonAsync("/api/setup/first-user", new { username = "boss", displayName = "", password = "long-enough", setupKey = "lab-key-123" })).EnsureSuccessStatusCode();
+
+        var other = f.NewClient();
+        var codes = new List<HttpStatusCode>();
+        for (var i = 0; i < 4; i++)
+            codes.Add((await other.PostAsJsonAsync("/api/auth/login", new { username = "boss", password = "guess" + i })).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, codes[^1]);
+
+        Assert.Equal("ok", (await c.GetFromJsonAsync<JsonElement>("/api/health")).GetProperty("status").GetString());
     }
 }

@@ -46,7 +46,7 @@ export default function EnterResultsPage() {
       {saved ? (
         <PageCard title="Saved" actions={<Button variant="contained" onClick={() => setSaved(null)}>Enter more results</Button>}>
           <Alert severity="success" sx={{ mb: 2 }}>{saved.length} sample(s) saved.</Alert>
-          <Table size="small">
+          <Box sx={{ overflowX: "auto" }}><Table size="small">
             <TableHead><TableRow><TableCell>Sample ID</TableCell><TableCell>Location</TableCell><TableCell>Test</TableCell><TableCell>Result</TableCell><TableCell>Flag</TableCell></TableRow></TableHead>
             <TableBody>
               {saved.flatMap((s) => s.results.map((r) => (
@@ -56,7 +56,7 @@ export default function EnterResultsPage() {
                 </TableRow>
               )))}
             </TableBody>
-          </Table>
+          </Table></Box>
         </PageCard>
       ) : mode === "grid" && !usesItem(category) ? (
         <GridEntry key={category} category={category} md={md} onSaved={setSaved} />
@@ -222,7 +222,7 @@ function SingleEntry({ category, md, onSaved }: { category: Category; md: Return
       {subjectId && (
         <>
           <Typography variant="subtitle1" sx={{ mb: 1 }}>Results</Typography>
-          <Table size="small">
+          <Box sx={{ overflowX: "auto" }}><Table size="small">
             <TableHead><TableRow><TableCell padding="checkbox" /><TableCell>Test</TableCell><TableCell>Limits</TableCell><TableCell>Result</TableCell><TableCell>Unit</TableCell><TableCell>Organism (if identified)</TableCell></TableRow></TableHead>
             <TableBody>
               {visible.map((t) => (
@@ -240,7 +240,7 @@ function SingleEntry({ category, md, onSaved }: { category: Category; md: Return
                 </TableRow>
               ))}
             </TableBody>
-          </Table>
+          </Table></Box>
           <Box sx={{ mt: 2, textAlign: "right" }}>
             <Button variant="contained" size="large" onClick={save} disabled={busy}>Save results</Button>
           </Box>
@@ -319,7 +319,7 @@ function GridEntry({ category, md, onSaved }: { category: Category; md: ReturnTy
           <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
             Type each result and press <b>Enter</b> to move down. Leave blank to skip. Counts accept numbers, “&lt;1” or “TNTC”.
           </Typography>
-          <Table size="small">
+          <Box sx={{ overflowX: "auto" }}><Table size="small">
             <TableHead>
               <TableRow>
                 <TableCell>{labels.name}</TableCell>
@@ -346,7 +346,7 @@ function GridEntry({ category, md, onSaved }: { category: Category; md: ReturnTy
                 </TableRow>
               ))}
             </TableBody>
-          </Table>
+          </Table></Box>
           <Stack direction="row" spacing={2} sx={{ mt: 2, justifyContent: "flex-end", alignItems: "center" }}>
             <Typography variant="body2" color="text.secondary">{filled} result(s) entered</Typography>
             <Button variant="contained" size="large" onClick={save} disabled={busy || filled === 0}>Save {filled} result(s)</Button>

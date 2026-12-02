@@ -301,7 +301,8 @@ public static class RegisterQueries
                 r.Sample.SamplingPosition, r.Sample.SampleType, r.Sample.SampledAt,
                 r.TestDefId, r.TestDef!.Code, r.TestDef.Kind, r.TestDef.Unit,
             })
-            .OrderBy(r => r.Group).ThenBy(r => r.Subject).ThenBy(r => r.SamplingPosition).ThenBy(r => r.SampleNo).ThenBy(r => r.Kind).ThenBy(r => r.Code)
+            // Test first, so a column of the same test can be typed straight down.
+            .OrderBy(r => r.Kind).ThenBy(r => r.Code).ThenBy(r => r.Group).ThenBy(r => r.Subject).ThenBy(r => r.SamplingPosition).ThenBy(r => r.SampleNo)
             .Take(2000)
             .ToList();
         var itemIds = rows.Where(r => r.ItemId != null).Select(r => r.ItemId).Distinct().ToList();

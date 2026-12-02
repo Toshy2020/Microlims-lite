@@ -149,7 +149,7 @@ export default function WorkspacePage() {
                     <TableCell><b>{r.sampleNo}</b></TableCell>
                     <TableCell>{fmtDateTime(r.receivedAt)}<Typography variant="caption" color="text.secondary"> · {r.receivedBy}</Typography></TableCell>
                     {area.categories.length > 1 && <TableCell>{categoryShort(r.category)}</TableCell>}
-                    <TableCell>{isLocationArea && r.group ? `${r.group} / ${r.subject}` : r.subject}</TableCell>
+                    <TableCell>{place(r, isLocationArea)}</TableCell>
                     <TableCell>{isLocationArea ? [r.samplingPosition, r.sampleType && sampleTypeLabel(r.sampleType)].filter(Boolean).join(" · ") : r.batchLot}</TableCell>
                     <TableCell>{r.controlNumber}</TableCell>
                     <TableCell>{r.causeOfTesting}</TableCell>
@@ -188,6 +188,9 @@ export default function WorkspacePage() {
     </>
   );
 }
+
+const place = (r: { group: string; subject: string }, isLocation: boolean) =>
+  isLocation && r.group && r.group !== r.subject ? `${r.group} / ${r.subject}` : r.subject;
 
 /** Every test waiting for a result in the area, one row each: type down the column, Enter moves down. */
 function PendingGrid({ filter, isLocationArea, reloadKey, onSaved, onOpen }: {
@@ -246,6 +249,13 @@ function PendingGrid({ filter, isLocationArea, reloadKey, onSaved, onOpen }: {
         </TextField>
         <TextField type="date" label="Test date" value={dates.testDate} onChange={(e) => setDates({ ...dates, testDate: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} />
         <TextField type="date" label="Read date" value={dates.readDate} onChange={(e) => setDates({ ...dates, readDate: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} />
+        {shown.some((r) => r.kind === "PresenceAbsence" && !(values[r.resultId] ?? "")) && (
+          <Button onClick={() => setValues((x) => {
+            const next = { ...x };
+            for (const r of shown) if (r.kind === "PresenceAbsence" && !next[r.resultId]) next[r.resultId] = "Absent";
+            return next;
+          })}>Set empty presence/absence to Absent</Button>
+        )}
         <Box sx={{ flex: 1 }} />
         <Typography variant="body2" color="text.secondary">{filled.length} result(s) typed</Typography>
         <Button variant="contained" onClick={save} disabled={busy || filled.length === 0}>Save {filled.length} result(s)</Button>
@@ -275,7 +285,7 @@ function PendingGrid({ filter, isLocationArea, reloadKey, onSaved, onOpen }: {
                 {shown.map((r, i) => (
                   <TableRow key={r.resultId} sx={{ bgcolor: values[r.resultId] ? "rgba(42,120,214,.05)" : undefined }}>
                     <TableCell><Button size="small" sx={{ p: 0, minWidth: 0 }} onClick={() => onOpen(r.sampleId)}>{r.sampleNo}</Button></TableCell>
-                    <TableCell><b>{isLocationArea && r.group ? `${r.group} / ${r.subject}` : r.subject}</b></TableCell>
+                    <TableCell><b>{place(r, isLocationArea)}</b></TableCell>
                     {isLocationArea && <TableCell>{[r.samplingPosition, r.sampleType && sampleTypeLabel(r.sampleType)].filter(Boolean).join(" · ")}</TableCell>}
                     <TableCell>{fmtDateTime(r.sampledAt)}</TableCell>
                     <TableCell>{r.testCode}</TableCell>

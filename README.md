@@ -100,6 +100,7 @@ The same image runs on any Docker host (Railway, Fly.io, Azure App Service, a co
 - **Setup → Locations:** water systems → sampling points (code, where it is) → tests and limits; departments (class) → rooms or LAF units (grade, parent room) → sample type, test and limits; machines → parts → swab / rinse count tests and pathogen tests.
 - **Receive** one sample per water system / department / machine (cause, sampled by, control no., sampled at; water: quantity; after cleaning: previous product and batch, required).
 - **Prepare**: tick the locations; each brings its configured tests. Water also records storage (room temperature, or refrigerator with hours).
+- **EM sampling locations:** each room test can have a **number of sampling locations** (Setup → Locations → room → test, e.g. 5 settle plates). At entry the analyst gets one box per location, all are required, and the room result is their average.
 - **Results per location:** type the plate readings separated by commas ("12, 15"); the average is the result, rounded — EM and After Cleaning show **"<1"** below 1. Pathogens are **Absent / Detected**. Without a configured unit: passive air CFU/plate/4 hours, surface and swab CFU/25 cm2, rinse and water CFU/mL.
 
 ### Entering values

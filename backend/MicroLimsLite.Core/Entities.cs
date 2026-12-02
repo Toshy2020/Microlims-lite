@@ -94,6 +94,8 @@ public class LimitConfig
     public int? LocationId { get; set; }
     public Location? Location { get; set; }
     public string SampleType { get; set; } = ""; // EM sample type when relevant
+    /// <summary>EM: how many sampling locations (plates) this test has in the room; their readings are averaged.</summary>
+    public int? SamplingPoints { get; set; }
     public string Alert { get; set; } = "";
     public string Action { get; set; } = "";
     public string Spec { get; set; } = "";

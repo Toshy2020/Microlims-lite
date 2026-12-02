@@ -167,4 +167,27 @@ public class MonitoringTests
         Assert.Equal(2, pending.Where(p => p.TestCode == "TAMC Passive air sample").Select(p => p.LocationId).Distinct().Count());
         Assert.Contains(pending, p => p.Spec == "Absent" && p.Unit == "");
     }
+
+    [Fact]
+    public void EmSamplingLocations_AllMustBeEntered_ThenAveraged()
+    {
+        var (db, svc) = Setup();
+        var dept = Group(db, SampleCategory.EnvironmentalMonitoring, "OSD II");
+        var room = db.Locations.First(l => l.GroupId == dept.Id);
+        var cfg = new LimitConfig { LocationId = room.Id, TestDefId = Test(db, "TAMC Passive air sample"), SampleType = EmSampleTypes.PassiveAirSample, Alert = "25", Action = "50", SamplingPoints = 5 };
+        db.Limits.Add(cfg);
+        db.SaveChanges();
+        var s = svc.Receive(new ReceiveInput(SampleCategory.EnvironmentalMonitoring,
+            [new ReceiveRow(null, null, new DateTime(2026, 11, 3), CauseOfTesting: "Routine", GroupId: dept.Id, LimitConfigIds: [cfg.Id])]), Ana)[0];
+        var id = s.Results[0].Id;
+        Assert.Equal(5, RegisterQueries.Pending(db, new SampleFilter()).Single().SamplingPoints);
+
+        var ex = Assert.Throws<ValidationException>(() => svc.EnterResults([new ResultEntry(id, null, Readings: [1m, 2m, 3m])], Ana));
+        Assert.Contains("enter all 5 sampling locations (3 entered)", ex.Message);
+
+        var r = svc.EnterResults([new ResultEntry(id, null, Readings: [10m, 20m, 30m, 40m, 50m])], Ana)[0];
+        Assert.Equal("30", r.RawValue);
+        Assert.Equal("10;20;30;40;50", r.Readings);
+        Assert.Equal(ResultStatus.AlertLimitExceeded, r.Status);
+    }
 }

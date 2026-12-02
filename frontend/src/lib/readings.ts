@@ -40,3 +40,6 @@ export function previewStatus(value: number, alert: string, action: string, spec
   if (exceeded(value, al)) return "AlertLimitExceeded";
   return s || ac || al ? "WithinLimits" : "LimitsNotConfigured";
 }
+
+/** True when something was typed (the per-location boxes keep commas between empty boxes). */
+export const hasValue = (v: string | undefined) => (v ?? "").replace(/,/g, "").trim() !== "";

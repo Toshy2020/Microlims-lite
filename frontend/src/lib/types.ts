@@ -23,6 +23,7 @@ export interface ChecklistTest {
   action: string;
   spec: string;
   unit: string;
+  samplingPoints: number | null;
 }
 
 export interface Checklist {
@@ -82,6 +83,7 @@ export interface PendingRow {
   spec: string;
   locationId: number | null;
   description: string;
+  samplingPoints: number | null;
 }
 
 export interface SampleFilter {
@@ -151,6 +153,7 @@ export interface Limit {
   spec: string;
   unit: string;
   isActive: boolean;
+  samplingPoints: number | null;
 }
 
 export interface Organism {

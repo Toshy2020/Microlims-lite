@@ -229,7 +229,8 @@ function LimitDialog({ value, md, onClose, onSaved }: { value: Partial<Limit> | 
 
   const save = async () => {
     try {
-      const body = { testDefId: v.testDefId, itemId: isItem ? v.itemId : null, locationId: isItem ? null : v.locationId, sampleType: v.sampleType ?? "", alert: v.alert ?? "", action: v.action ?? "", spec: v.spec ?? "", unit: v.unit ?? "", isActive: true };
+      const body = { testDefId: v.testDefId, itemId: isItem ? v.itemId : null, locationId: isItem ? null : v.locationId, sampleType: v.sampleType ?? "", alert: v.alert ?? "", action: v.action ?? "", spec: v.spec ?? "", unit: v.unit ?? "", isActive: true,
+        samplingPoints: cat === "EnvironmentalMonitoring" && v.samplingPoints ? Number(v.samplingPoints) : null };
       if (v.id) await api.put(`/api/limits/${v.id}`, body); else await api.post("/api/limits", body);
       onSaved();
     } catch (e) {
@@ -267,6 +268,12 @@ function LimitDialog({ value, md, onClose, onSaved }: { value: Partial<Limit> | 
           </Stack>
           <Autocomplete freeSolo size="small" options={units} inputValue={v.unit ?? ""} onInputChange={(_, x) => setV({ ...v, unit: x })}
             renderInput={(p) => <TextField {...p} label="Unit (e.g. CFU/plate, CFU/mL)" />} />
+          {cat === "EnvironmentalMonitoring" && (
+            <TextField type="number" label="Number of sampling locations in the room" value={v.samplingPoints ?? ""}
+              onChange={(e) => setV({ ...v, samplingPoints: e.target.value === "" ? null : Number(e.target.value) })}
+              slotProps={{ htmlInput: { min: 1, max: 50 }, inputLabel: { shrink: true } }}
+              helperText="The analyst enters one count per location (e.g. one per settle plate); the room result is their average. Leave empty for free readings." />
+          )}
         </Stack>
       </DialogContent>
       <DialogActions>

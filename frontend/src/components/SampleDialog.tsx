@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert, Autocomplete, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Grid, IconButton, MenuItem, Stack, Table,
   TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
@@ -10,7 +10,7 @@ import { EM_SAMPLE_TYPES, categoryLabel, fmtDate, fmtDateTime, isoDate, isoDateT
 import { useAuth } from "../auth";
 import { SampleStatusChip, StatusChip, useLookups } from "./common";
 import { PrepareDialog } from "./PrepareChecklist";
-import { parseReadings, previewStatus, reportedAverage } from "../lib/readings";
+import { hasValue, parseReadings, previewStatus, reportedAverage } from "../lib/readings";
 
 interface SampleEventEntry { id: number; at: string; by: string; action: string; details: string }
 
@@ -51,18 +51,22 @@ interface SampleDetail {
     alertLimit: string; actionLimit: string; specLimit: string; unit: string; testDate: string | null; readDate: string | null;
     organismText: string; analyst: string; reviewState: ReviewState; reviewedBy: string; reviewedAt: string | null;
     locationId: number | null; locationName: string | null; locationDescription: string | null; sampleType: string; readings: string;
+    samplingPoints: number | null;
     history: HistoryEntry[];
   }[];
 }
 type Result = SampleDetail["results"][number];
 
 /** Result entry box shared by the sample panel and the grid. */
-export function ResultValueInput({ kind, value, onChange, inputRef, onEnter, label, monitoring }: {
+export function ResultValueInput({ kind, value, onChange, inputRef, onEnter, label, monitoring, points }: {
   kind: ResultKind; value: string; onChange: (v: string) => void; label?: string;
   inputRef?: (el: HTMLInputElement | null) => void; onEnter?: () => void;
   /** Water / EM / After Cleaning location: plate readings, Absent / Detected. */
   monitoring?: boolean;
+  /** EM: configured number of sampling locations → one box each; the value keeps their positions ("12,,8"). */
+  points?: number | null;
 }) {
+  if (kind === "Count" && points && points > 1) return <PointsInput points={points} value={value} onChange={onChange} inputRef={inputRef} onEnter={onEnter} />;
   if (kind === "PresenceAbsence")
     return (
       <TextField select label={label} value={value} onChange={(e) => onChange(e.target.value)} sx={{ minWidth: 130 }} inputRef={inputRef}>
@@ -127,7 +131,7 @@ export default function SampleDialog({ sampleId, onClose, onChanged }: { sampleI
       what: `${h.action}${h.field ? ` ${h.field}` : ""}${h.oldValue || h.newValue ? `: ${histValue(h.field, h.oldValue)} → ${histValue(h.field, h.newValue)}` : ""}`, reason: h.reason }))),
     ...(s?.events ?? []).map((e) => ({ key: `e${e.id}`, at: e.at, by: e.by, test: "Sample", what: `${e.action}${e.details ? `: ${e.details}` : ""}`, reason: "" })),
   ].sort((a, b) => a.at.localeCompare(b.at));
-  const filledDrafts = pending.filter((r) => (drafts[r.id]?.value ?? "").trim() !== "").length;
+  const filledDrafts = pending.filter((r) => hasValue(drafts[r.id]?.value)).length;
 
   return (
     <Dialog open={!!sampleId} onClose={onClose} maxWidth="lg" fullWidth>
@@ -185,10 +189,10 @@ export default function SampleDialog({ sampleId, onClose, onChanged }: { sampleI
                         <TableCell><b>{r.testCode}</b>{r.sampleType ? <Typography variant="caption" color="text.secondary"> · {sampleTypeLabel(r.sampleType)}</Typography> : null}</TableCell>
                         <TableCell><Typography variant="caption">{[r.alertLimit, r.actionLimit, r.specLimit].some(Boolean) ? [r.alertLimit, r.actionLimit, r.specLimit].map((x) => x || "–").join(" / ") : "see Setup"}</Typography></TableCell>
                         <TableCell>
-                          <ResultValueInput kind={r.kind} value={drafts[r.id]?.value ?? ""} monitoring={r.locationId != null}
+                          <ResultValueInput kind={r.kind} value={drafts[r.id]?.value ?? ""} monitoring={r.locationId != null} points={r.samplingPoints}
                             onChange={(v) => setDrafts((d) => ({ ...d, [r.id]: { value: v, organism: d[r.id]?.organism ?? "" } }))} />
                         </TableCell>
-                        <TableCell><LivePreview value={drafts[r.id]?.value ?? ""} kind={r.kind} category={s.category} monitoring={r.locationId != null} alert={r.alertLimit} action={r.actionLimit} spec={r.specLimit} /></TableCell>
+                        <TableCell><LivePreview value={drafts[r.id]?.value ?? ""} kind={r.kind} category={s.category} monitoring={r.locationId != null} alert={r.alertLimit} action={r.actionLimit} spec={r.specLimit} points={r.samplingPoints} /></TableCell>
                         <TableCell>
                           <TextField value={drafts[r.id]?.organism ?? ""} sx={{ minWidth: 200 }}
                             onChange={(e) => setDrafts((d) => ({ ...d, [r.id]: { value: d[r.id]?.value ?? "", organism: e.target.value } }))} />
@@ -384,16 +388,54 @@ function EditDetailsDialog({ sample: s, onClose, onSave, error }: {
   );
 }
 
+/** One small box per sampling location; Enter moves to the next box, then to the next row. */
+function PointsInput({ points, value, onChange, inputRef, onEnter }: {
+  points: number; value: string; onChange: (v: string) => void; inputRef?: (el: HTMLInputElement | null) => void; onEnter?: () => void;
+}) {
+  const boxes = useRef<(HTMLInputElement | null)[]>([]);
+  const parts = Array.from({ length: points }, (_, i) => value.split(",")[i] ?? "");
+  const set = (i: number, v: string) => {
+    const next = [...parts];
+    next[i] = v.replace(/[^\d.]/g, "");
+    onChange(next.join(","));
+  };
+  return (
+    <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: "wrap", maxWidth: 6 * 64 }}>
+      {parts.map((v, i) => (
+        <TextField key={i} value={v} placeholder={`Loc ${i + 1}`} onChange={(e) => set(i, e.target.value)} sx={{ width: 60 }}
+          slotProps={{ htmlInput: { inputMode: "decimal", "aria-label": `Sampling location ${i + 1}`, style: { padding: "6px 6px", textAlign: "center" } } }}
+          inputRef={(el) => { boxes.current[i] = el; if (i === 0) inputRef?.(el); }}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (i < points - 1) boxes.current[i + 1]?.focus(); else onEnter?.(); } }} />
+      ))}
+    </Stack>
+  );
+}
+
 /** Monitoring counts are sent as plate readings (averaged by the server); anything else as typed. */
 export function toEntry(resultId: number, text: string, kind: ResultKind, monitoring: boolean, extra: Record<string, unknown> = {}) {
+  if (!hasValue(text)) return { resultId, rawValue: "", ...extra };
   const readings = monitoring && kind === "Count" ? parseReadings(text) : null;
   return readings ? { resultId, readings, ...extra } : { resultId, rawValue: text, ...extra };
 }
 
 /** Live average and flag while typing (preview only; the server's flag is the one saved). */
-export function LivePreview({ value, kind, category, monitoring, alert = "", action = "", spec = "" }: {
-  value: string; kind: ResultKind; category: Category; monitoring: boolean; alert?: string; action?: string; spec?: string;
+export function LivePreview({ value, kind, category, monitoring, alert = "", action = "", spec = "", points }: {
+  value: string; kind: ResultKind; category: Category; monitoring: boolean; alert?: string; action?: string; spec?: string; points?: number | null;
 }) {
+  if (kind === "Count" && points && points > 1 && value.replace(/,/g, "").trim()) {
+    const filled = value.split(",").filter((x) => x.trim() !== "").length;
+    const readings = parseReadings(value);
+    if (!readings) return null;
+    const { average, reported } = reportedAverage(readings, category);
+    return (
+      <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+        <Typography variant="caption" sx={{ color: filled < points ? "warning.main" : "text.secondary", fontWeight: 700 }}>{filled}/{points}</Typography>
+        <Typography variant="body2" sx={{ fontWeight: 700 }}>{reported}</Typography>
+        <Typography variant="caption" color="text.secondary">avg {average.toFixed(1)}</Typography>
+        {(alert || action || spec) && <StatusChip status={previewStatus(average, alert, action, spec)} />}
+      </Stack>
+    );
+  }
   if (kind !== "Count" || !monitoring || !value.trim()) return null;
   const readings = parseReadings(value);
   if (!readings) return <Typography variant="caption" color="text.secondary">{value.trim().toUpperCase() === "TNTC" ? "TNTC" : "—"}</Typography>;

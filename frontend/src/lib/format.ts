@@ -47,7 +47,7 @@ export const LOCATION_LABELS: Record<string, { group: string; name: string; plur
   RawMaterial: { group: "Code", name: "Material", plural: "Materials" },
   PackagingMaterial: { group: "Code", name: "Material", plural: "Materials" },
   Water: { group: "Water system", name: "Sampling point", plural: "Water points" },
-  EnvironmentalMonitoring: { group: "Department", name: "Room", plural: "EM rooms" },
+  EnvironmentalMonitoring: { group: "Department", name: "Room", plural: "Rooms" },
   AfterCleaning: { group: "Machine", name: "Part", plural: "Machine parts" },
 };
 

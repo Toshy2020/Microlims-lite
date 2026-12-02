@@ -63,12 +63,15 @@ public static class SpecLimitParser
         @"^(?<val>(?:\d+(?:\.\d+)?|\.\d+))(?:\s*(?<unit>[^\d\s\.\-–—―\u2212].*))?$",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
+    private static readonly Regex ThousandsRegex = new(@"(?<=\d),(?=\d{3}(?!\d))", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
     public static ParsedSpecLimit Parse(string? input)
     {
         if (string.IsNullOrWhiteSpace(input))
             return ParsedSpecLimit.None;
 
-        var text = input.Trim();
+        // Lite fix (not in the MicroLIMS original): drop thousands separators ("NMT 1,000" was read as NMT 1).
+        var text = ThousandsRegex.Replace(input.Trim(), "");
 
         // 0. Anything the pre-range code accepted as a plain number (e.g.
         // "1,000") keeps its old meaning - an upper bound - so no existing

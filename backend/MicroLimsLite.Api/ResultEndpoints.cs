@@ -5,53 +5,60 @@ using MicroLimsLite.Core;
 namespace MicroLimsLite.Api;
 
 public record ReviewRequest(List<int> Ids);
+public record EnterResultsRequest(List<ResultEntry> Entries);
+public record VoidRequest(string? Reason);
+public record RegisterRequest(SampleFilter? Filter, int Page = 1, int PageSize = 50);
 
+/// <summary>Receiving and workspace (concepts from the full MicroLIMS, without testing workflows).</summary>
 public static class ResultEndpoints
 {
     public static void MapResultEndpoints(this WebApplication app)
     {
         var api = app.MapGroup("/api").RequireAuthorization();
 
+        // Tests configured for an item / location (what a received sample will get).
         api.MapGet("/entry-template", (ResultService svc, int? itemId, int? locationId) =>
         {
             if (itemId is null && locationId is null) throw new ValidationException("Choose an item or location.");
             return svc.ApplicableTests(itemId, locationId);
         });
 
-        /// Grid template: every active location in a category (optionally one group) with its applicable tests.
-        api.MapGet("/grid-template", (LabDbContext db, ResultService svc, SampleCategory category, string? group) =>
-            db.Locations.Where(l => l.Category == category && l.IsActive && (group == null || l.Group == group))
-                .OrderBy(l => l.Group).ThenBy(l => l.Name).ToList()
-                .Select(l => new { location = l, tests = svc.ApplicableTests(null, l.Id) }));
-
-        api.MapPost("/samples", (SampleInput input, ResultService svc, ClaimsPrincipal p) =>
-        {
-            var s = svc.CreateSample(input, p.Current());
-            return Results.Ok(new { s.Id, s.SampleNo, results = s.Results.Select(r => new { r.Id, r.TestDef!.Code, r.RawValue, r.Status }) });
-        });
-
-        api.MapPost("/samples/grid", (GridInput input, ResultService svc, ClaimsPrincipal p) =>
-        {
-            var samples = svc.CreateGrid(input, p.Current());
-            return Results.Ok(samples.Select(s => new
+        // ---- Receiving
+        api.MapPost("/samples/receive", (ReceiveInput input, ResultService svc, ClaimsPrincipal p) =>
+            svc.Receive(input, p.Current()).Select(s => new
             {
-                s.Id, s.SampleNo, location = s.Location!.Name,
-                results = s.Results.Select(r => new { r.Id, r.TestDef!.Code, r.RawValue, r.Status }),
+                s.Id, s.SampleNo, subject = s.Item?.Name ?? $"{s.Location!.Group} / {s.Location.Name}",
+                tests = s.Results.Select(r => r.TestDef!.Code),
             }));
+
+        // ---- Workspace register
+        api.MapPost("/samples/register", (RegisterRequest req, LabDbContext db) =>
+        {
+            var f = req.Filter ?? new SampleFilter();
+            return new
+            {
+                page = RegisterQueries.Register(db, f, req.Page, req.PageSize),
+                counts = RegisterQueries.StatusCounts(db, f).ToDictionary(k => k.Key.ToString(), v => v.Value),
+            };
         });
+
+        api.MapPost("/samples/pending", (SampleFilter filter, LabDbContext db) => RegisterQueries.Pending(db, filter));
 
         api.MapGet("/samples/{id:int}", (int id, LabDbContext db) =>
         {
             var s = db.Samples.AsNoTracking()
-                .Include(x => x.Item).Include(x => x.Location)
+                .Include(x => x.Item).Include(x => x.Location).Include(x => x.Events)
                 .Include(x => x.Results).ThenInclude(r => r.TestDef)
                 .Include(x => x.Results).ThenInclude(r => r.History)
                 .FirstOrDefault(x => x.Id == id) ?? throw new NotFoundException("Sample not found.");
             return new
             {
                 s.Id, s.SampleNo, s.Category, s.Item, s.Location, s.BatchLot, s.Supplier, s.SamplingPosition, s.SampleType,
-                s.SampledAt, s.CleaningDate, s.Comments, s.CreatedBy, s.CreatedAt,
-                results = s.Results.Select(r => new
+                s.SampledAt, s.CleaningDate, s.Comments, receivedBy = s.CreatedBy, receivedAt = s.CreatedAt, s.Status,
+                s.ControlNumber, s.CauseOfTesting, s.ProductionStage, s.SampledBy, s.Quantity, s.MfgDate, s.ExpDate,
+                s.PreviousProduct, s.PreviousBatch, s.CleaningTechniques, s.VoidReason,
+                events = s.Events.OrderBy(e => e.At).ThenBy(e => e.Id),
+                results = s.Results.OrderBy(r => r.TestDef!.Kind).ThenBy(r => r.TestDef!.Code).Select(r => new
                 {
                     r.Id, r.TestDefId, testCode = r.TestDef!.Code, testName = r.TestDef.Name, kind = r.TestDef.Kind,
                     r.RawValue, r.Status, r.AlertLimit, r.ActionLimit, r.SpecLimit, r.Unit, r.TestDate, r.ReadDate,
@@ -60,6 +67,25 @@ public static class ResultEndpoints
                 }),
             };
         });
+
+        api.MapPut("/samples/{id:int}", (int id, SampleDetailsUpdate u, ResultService svc, ClaimsPrincipal p) =>
+        {
+            var s = svc.UpdateDetails(id, u, p.Current());
+            return Results.Ok(new { s.Id, s.SampleNo });
+        });
+
+        api.MapPost("/samples/{id:int}/void", (int id, VoidRequest req, ResultService svc, ClaimsPrincipal p) =>
+        {
+            var s = svc.Void(id, req.Reason, p.Current());
+            return Results.Ok(new { s.Id, s.Status });
+        });
+
+        // ---- Results
+        api.MapPost("/results/enter", (EnterResultsRequest req, ResultService svc, ClaimsPrincipal p) =>
+            svc.EnterResults(req.Entries ?? [], p.Current()).Select(r => new
+            {
+                r.Id, r.SampleId, sampleNo = r.Sample!.SampleNo, r.TestDef!.Code, r.RawValue, r.Status,
+            }));
 
         api.MapPut("/results/{id:int}", (int id, ResultUpdate update, ResultService svc, ClaimsPrincipal p) =>
         {

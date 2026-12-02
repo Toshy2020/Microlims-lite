@@ -4,7 +4,9 @@ using MicroLimsLite.Core;
 namespace MicroLimsLite.Api;
 
 public record TestDto(string Code, string Name, ResultKind Kind, string? Unit, bool IsActive = true);
-public record ItemDto(SampleCategory Category, string Name, string? Code, string? SopNumber, string? Supplier, bool IsActive = true);
+public record ItemDto(SampleCategory Category, string Name, string? Code, string? SopNumber, string? Supplier, bool IsActive = true,
+    decimal? MinSampleQuantity = null, string? MinSampleQuantityUnit = null);
+public record LookupDto(string ListKey, string Name, bool IsActive = true, int? SortOrder = null);
 public record LocationDto(SampleCategory Category, string Group, string Name, string? SubType, string? Grade, string? Positions, bool IsActive = true);
 public record LimitDto(int TestDefId, int? ItemId, int? LocationId, string? SampleType, string? Alert, string? Action, string? Spec, string? Unit, bool IsActive = true);
 public record OrganismDto(string ScientificName, string? AtccNumber, string? CommonName);
@@ -54,6 +56,35 @@ public static class MasterDataEndpoints
         write.MapDelete("/limits/{id:int}", (int id, LabDbContext db) =>
         {
             db.Limits.Remove(Find(db.Limits, id));
+            db.SaveChanges();
+            return Results.NoContent();
+        });
+
+        // ---- Dropdown lists (Samplers, Cause of Testing, Production Stages, Cleaning Techniques, Units)
+        read.MapGet("/lookups", (LabDbContext db, string? listKey, bool? activeOnly) =>
+            db.Lookups.Where(l => (listKey == null || l.ListKey == listKey) && (activeOnly != true || l.IsActive))
+                .OrderBy(l => l.ListKey).ThenBy(l => l.SortOrder).ThenBy(l => l.Name).ToList());
+        write.MapPost("/lookups", (LookupDto d, LabDbContext db) =>
+        {
+            var item = new LookupItem();
+            ApplyLookup(db, item, d);
+            item.SortOrder = d.SortOrder ?? (db.Lookups.Where(l => l.ListKey == item.ListKey).Max(l => (int?)l.SortOrder) ?? -1) + 1;
+            db.Lookups.Add(item);
+            db.SaveChanges();
+            return Results.Ok(item);
+        });
+        write.MapPut("/lookups/{id:int}", (int id, LookupDto d, LabDbContext db) =>
+        {
+            var item = Find(db.Lookups, id);
+            ApplyLookup(db, item, d with { ListKey = item.ListKey });
+            if (d.SortOrder is { } so) item.SortOrder = so;
+            db.SaveChanges();
+            return Results.Ok(item);
+        });
+        write.MapDelete("/lookups/{id:int}", (int id, LabDbContext db) =>
+        {
+            // Samples store the text, so deleting an entry never changes existing samples.
+            db.Lookups.Remove(Find(db.Lookups, id));
             db.SaveChanges();
             return Results.NoContent();
         });
@@ -121,12 +152,15 @@ public static class MasterDataEndpoints
 
     private static void ApplyItem(Item i, ItemDto d)
     {
-        if (!Categories.UsesItem(d.Category)) throw new ValidationException("Items are Finished Products or Raw Materials.");
+        if (!Categories.UsesItem(d.Category)) throw new ValidationException("Items are Finished Products, Raw Materials or Packaging Materials.");
         i.Category = d.Category;
         i.Name = Req(d.Name, "Name");
         i.Code = d.Code?.Trim() ?? "";
         i.SopNumber = d.SopNumber?.Trim() ?? "";
         i.Supplier = d.Supplier?.Trim() ?? "";
+        if (d.MinSampleQuantity is < 0) throw new ValidationException("Minimum sample quantity cannot be negative.");
+        i.MinSampleQuantity = d.MinSampleQuantity;
+        i.MinSampleQuantityUnit = d.MinSampleQuantityUnit?.Trim() ?? "";
         i.IsActive = d.IsActive;
     }
 
@@ -160,6 +194,17 @@ public static class MasterDataEndpoints
         l.Spec = d.Spec?.Trim() ?? "";
         l.Unit = d.Unit?.Trim() ?? "";
         l.IsActive = d.IsActive;
+    }
+
+    private static void ApplyLookup(LabDbContext db, LookupItem item, LookupDto d)
+    {
+        if (!LookupLists.All.Contains(d.ListKey)) throw new ValidationException("Unknown list.");
+        var name = Req(d.Name, "Name");
+        if (db.Lookups.Any(l => l.ListKey == d.ListKey && l.Name == name && l.Id != item.Id))
+            throw new ValidationException($"'{name}' is already in this list.");
+        item.ListKey = d.ListKey;
+        item.Name = name;
+        item.IsActive = d.IsActive;
     }
 
     private static void ApplyOrganism(Organism o, OrganismDto d)

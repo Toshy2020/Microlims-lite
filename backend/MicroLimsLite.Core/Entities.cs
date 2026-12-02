@@ -29,6 +29,18 @@ public class Item
     public string Code { get; set; } = "";
     public string SopNumber { get; set; } = "";
     public string Supplier { get; set; } = "";
+    public decimal? MinSampleQuantity { get; set; }
+    public string MinSampleQuantityUnit { get; set; } = "";
+    public bool IsActive { get; set; } = true;
+}
+
+/// <summary>Entry in a supervisor-managed dropdown list (see <see cref="LookupLists"/>).</summary>
+public class LookupItem
+{
+    public int Id { get; set; }
+    public string ListKey { get; set; } = "";
+    public string Name { get; set; } = "";
+    public int SortOrder { get; set; }
     public bool IsActive { get; set; } = true;
 }
 
@@ -91,9 +103,34 @@ public class Sample
     public DateTime SampledAt { get; set; }
     public DateTime? CleaningDate { get; set; }
     public string Comments { get; set; } = "";
+    /// <summary>Received by.</summary>
     public string CreatedBy { get; set; } = "";
+    /// <summary>Received at.</summary>
     public DateTime CreatedAt { get; set; }
+    public SampleStatus Status { get; set; }
+    public string ControlNumber { get; set; } = "";
+    public string CauseOfTesting { get; set; } = "";
+    public string ProductionStage { get; set; } = "";
+    public string SampledBy { get; set; } = "";
+    public string Quantity { get; set; } = "";
+    public DateTime? MfgDate { get; set; }
+    public DateTime? ExpDate { get; set; }
+    public string PreviousProduct { get; set; } = "";
+    public string PreviousBatch { get; set; } = "";
+    public string CleaningTechniques { get; set; } = "";
+    public string VoidReason { get; set; } = "";
     public List<TestResult> Results { get; set; } = new();
+    public List<SampleEvent> Events { get; set; } = new();
+}
+
+public class SampleEvent
+{
+    public int Id { get; set; }
+    public int SampleId { get; set; }
+    public DateTime At { get; set; }
+    public string By { get; set; } = "";
+    public string Action { get; set; } = "";
+    public string Details { get; set; } = "";
 }
 
 public class TestResult

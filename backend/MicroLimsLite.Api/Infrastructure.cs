@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.IO.Compression;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using MicroLimsLite.Core;
@@ -27,7 +28,7 @@ public class ErrorMiddleware(RequestDelegate next, ILogger<ErrorMiddleware> log)
         {
             log.LogWarning(ex, "Database update failed");
             ctx.Response.StatusCode = 400;
-            await ctx.Response.WriteAsJsonAsync(new { error = "The change could not be saved. It may duplicate an existing record." });
+                        await ctx.Response.WriteAsJsonAsync(new { error = "Could not save changes due to a data conflict or constraint violation." });
         }
     }
 }
@@ -59,13 +60,21 @@ public class DailyBackupService(IServiceProvider services, IConfiguration config
             try
             {
                 Directory.CreateDirectory(folder);
-                var target = Path.Combine(folder, $"microlims-lite-{DateTime.Now:yyyyMMdd}.db");
+                var stamp = DateTime.Now.ToString("yyyyMMdd");
+                var target = Path.Combine(folder, $"microlims-lite-{stamp}.db.gz");
                 if (!File.Exists(target))
                 {
                     using var scope = services.CreateScope();
-                    Backup.WriteTo(scope.ServiceProvider.GetRequiredService<LabDbContext>(), target);
+                    var tempPath = Path.Combine(folder, $"microlims-lite-{stamp}.tmp.db");
+                    if (File.Exists(tempPath)) File.Delete(tempPath);
+                    Backup.WriteTo(scope.ServiceProvider.GetRequiredService<LabDbContext>(), tempPath);
+                    using (var src = File.OpenRead(tempPath))
+                    using (var dst = File.Create(target))
+                    using (var gz = new GZipStream(dst, CompressionLevel.Optimal))
+                        src.CopyTo(gz);
+                    File.Delete(tempPath);
                     log.LogInformation("Daily backup written to {Target}", target);
-                    foreach (var old in new DirectoryInfo(folder).GetFiles("microlims-lite-*.db")
+                    foreach (var old in new DirectoryInfo(folder).GetFiles("microlims-lite-*.db.gz")
                                  .OrderByDescending(f => f.Name).Skip(keep))
                         old.Delete();
                 }

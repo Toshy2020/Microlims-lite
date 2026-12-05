@@ -29,6 +29,7 @@ export default function ReceiveDialog({ open, categories, md, onClose, onReceive
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
   const [busy, setBusy] = useState(false);
+const [submitted, setSubmitted] = useState(false);
   const [testsBySubject, setTestsBySubject] = useState<Record<number, ApplicableTest[]>>({});
   const [groups, setGroups] = useState<LocationGroup[]>([]);
   const [prep, setPrep] = useState<Record<string, Preparation>>({});
@@ -36,6 +37,7 @@ export default function ReceiveDialog({ open, categories, md, onClose, onReceive
   const focusCol = useRef(0);
 
   useEffect(() => {
+    setSubmitted(false);
     if (open) {
       setCategory(categories[0]);
       setRows([emptyDraft(defaults)]);
@@ -101,6 +103,7 @@ export default function ReceiveDialog({ open, categories, md, onClose, onReceive
   };
 
   const submit = async () => {
+    setSubmitted(true);
     setError("");
     const filled = rows.filter((r) => r.subjectId != null);
     if (filled.length === 0) return setError("Choose at least one item or location.");
@@ -167,11 +170,11 @@ export default function ReceiveDialog({ open, categories, md, onClose, onReceive
       return (
         <Autocomplete freeSolo size="small" options={lookupOptions(col.key)} inputValue={value}
           onInputChange={(_, v) => set(r.key, { [col.key]: v } as Partial<ReceiveDraft>)}
-          renderInput={(p) => <TextField {...p} {...common} error={col.required && !value} />} />
+          renderInput={(p) => <TextField {...p} {...common} error={submitted && col.required && !value} />} />
       );
     return (
       <TextField fullWidth type={col.kind === "date" ? "date" : col.kind === "datetime" ? "datetime-local" : "text"} value={value}
-        error={col.required && !value} onChange={(e) => set(r.key, { [col.key]: e.target.value } as Partial<ReceiveDraft>)} {...common} />
+        error={submitted && col.required && !value} onChange={(e) => set(r.key, { [col.key]: e.target.value } as Partial<ReceiveDraft>)} {...common} />
     );
   };
 

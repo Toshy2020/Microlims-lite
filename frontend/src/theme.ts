@@ -28,5 +28,8 @@ export const theme = createTheme({
     MuiFormControl: { defaultProps: { size: "small" } },
     MuiButton: { defaultProps: { disableElevation: true } },
     MuiTableCell: { styleOverrides: { head: { fontWeight: 600, background: "#f9fafb", whiteSpace: "nowrap" } } },
+    MuiDialog: { styleOverrides: { paper: { backgroundColor: "#ffffff", opacity: 1 } } },
+    MuiTabs: { defaultProps: { slotProps: { indicator: { sx: { display: "none" } } } } },
+    MuiTab: { styleOverrides: { root: { "&.Mui-selected": { borderBottom: "2px solid #5b21b6" } } } },
   },
 });

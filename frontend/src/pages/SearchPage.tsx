@@ -92,9 +92,9 @@ export default function SearchPage() {
       <PageHeader title="Search" subtitle="Find any result. Click a row to see the sample, change history, or edit."
         actions={<>
           {isSupervisor && selected.length > 0 && <Button variant="contained" color="success" onClick={review}>Mark {selected.length} reviewed</Button>}
-          <Button startIcon={<DownloadIcon />} onClick={exportExcel}>Excel</Button>
-          <Button startIcon={<DownloadIcon />} onClick={exportCsv}>CSV</Button>
-          <Button startIcon={<PictureAsPdfIcon />} onClick={pdf}>PDF</Button>
+          <Button startIcon={<DownloadIcon />} disabled={!data || data.items.length === 0}  onClick={exportExcel}>Excel</Button>
+          <Button startIcon={<DownloadIcon />} disabled={!data || data.items.length === 0}  onClick={exportCsv}>CSV</Button>
+          <Button startIcon={<PictureAsPdfIcon />} disabled={!data || data.items.length === 0} onClick={pdf}>PDF</Button>
         </>} />
       <PageCard>
         <FilterPanel value={filter} onChange={setF} md={md} period={period} onPeriodChange={setPeriod} />

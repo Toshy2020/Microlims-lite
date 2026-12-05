@@ -6,7 +6,15 @@ export default defineConfig({
   build: {
     outDir: "../backend/MicroLimsLite.Api/wwwroot",
     emptyOutDir: true,
-    chunkSizeWarningLimit: 2000,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          "vendor-react": ["react", "react-dom", "react-router-dom"],
+          "vendor-mui": ["@mui/material", "@mui/icons-material", "@emotion/react", "@emotion/styled"],
+          "vendor-charts": ["recharts"],
+        },
+      },
+    },
   },
   server: { proxy: { "/api": "http://localhost:8000" } },
   test: { environment: "jsdom" },

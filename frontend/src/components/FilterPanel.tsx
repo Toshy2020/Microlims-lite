@@ -95,7 +95,7 @@ export default function FilterPanel({ value: f, onChange, md, mode = "full", per
       )}
       <Grid size={{ xs: 6, md: w(2) }}>
         <TextField select fullWidth label="Test" value={f.testDefId ?? ""} required={mode === "trend"}
-          onChange={(e) => set({ testDefId: e.target.value ? Number(e.target.value) : undefined })}>
+          onChange={(e) => set({ testDefId: e.target.value ? Number(e.target.value)  : undefined }} slotProps={{ inputLabel: { shrink: true } }}>
           {mode === "full" && <MenuItem value="">All tests</MenuItem>}
           {md.tests.filter((t) => mode === "full" || t.kind === "Count").map((t) => <MenuItem key={t.id} value={t.id}>{t.code}</MenuItem>)}
         </TextField>

@@ -1,4 +1,7 @@
 using System.Text.Json.Serialization;
+using System.Data.Common;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.AspNetCore.Authentication;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
@@ -51,7 +54,7 @@ builder.Services.AddRateLimiter(o =>
         _ => new FixedWindowRateLimiterOptions { PermitLimit = loginLimit, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
 });
 
-builder.Services.AddDbContext<LabDbContext>(o => o.UseSqlite(connectionString, s => s.MigrationsAssembly("MicroLimsLite.Api")));
+builder.Services.AddDbContext<LabDbContext>(o => o.UseSqlite(connectionString, s => s.MigrationsAssembly("MicroLimsLite.Api")).AddInterceptors(new SqlitePragmaInterceptor()));
 builder.Services.AddScoped<ResultService>();
 builder.Services.AddHostedService<DailyBackupService>();
 builder.Services.ConfigureHttpJsonOptions(o =>
@@ -65,11 +68,28 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         o.Cookie.Name = "microlims-lite";
         o.Cookie.HttpOnly = true;
         o.Cookie.SameSite = SameSiteMode.Strict;
-        o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+        o.Cookie.SecurePolicy =behindProxy ? CookieSecurePolicy.Always :  CookieSecurePolicy.SameAsRequest;
         o.SlidingExpiration = true;
         o.ExpireTimeSpan = TimeSpan.FromHours(12);
         o.Events.OnRedirectToLogin = ctx => { ctx.Response.StatusCode = 401; return Task.CompletedTask; };
         o.Events.OnRedirectToAccessDenied = ctx => { ctx.Response.StatusCode = 403; return Task.CompletedTask; };
+        o.Events.OnValidatePrincipal = async ctx =>
+        {
+            var username = ctx.Principal?.Identity?.Name;
+            if (string.IsNullOrEmpty(username))
+            {
+                ctx.RejectPrincipal();
+                await ctx.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                return;
+            }
+            var db = ctx.HttpContext.RequestServices.GetRequiredService<LabDbContext>();
+            var active = await db.Users.AsNoTracking().AnyAsync(u => u.Username == username && u.IsActive, ctx.HttpContext.RequestAborted);
+            if (!active)
+            {
+                ctx.RejectPrincipal();
+                await ctx.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            }
+        };
     });
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy("Supervisor", p => p.RequireRole(nameof(UserRole.Supervisor)));
@@ -80,6 +100,7 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<LabDbContext>();
     db.Database.Migrate();
+db.Database.ExecuteSqlRaw("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;");
     SeedImporter.ImportIfEmpty(db);
 }
 
@@ -90,6 +111,7 @@ app.Use(async (ctx, next) =>
     h["X-Content-Type-Options"] = "nosniff";
     h["X-Frame-Options"] = "DENY";
     h["Referrer-Policy"] = "same-origin";
+h["Content-Security-Policy"] = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; frame-ancestors 'none';";
     if (ctx.Request.IsHttps) h["Strict-Transport-Security"] = "max-age=31536000";
     await next();
 });
@@ -108,5 +130,22 @@ app.MapReportEndpoints();
 app.MapFallbackToFile("index.html");
 
 app.Run();
+
+sealed class SqlitePragmaInterceptor : DbConnectionInterceptor
+{
+public override void ConnectionOpened(DbConnection connection, ConnectionEndEventData eventData)
+{
+using var cmd = connection.CreateCommand();
+cmd.CommandText = "PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;";
+cmd.ExecuteNonQuery();
+}
+
+public override async Task ConnectionOpenedAsync(DbConnection connection, ConnectionEndEventData eventData, CancellationToken cancellationToken = default)
+{
+await using var cmd = connection.CreateCommand();
+cmd.CommandText = "PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;";
+await cmd.ExecuteNonQueryAsync(cancellationToken);
+}
+}
 
 public partial class Program;

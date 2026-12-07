@@ -82,7 +82,11 @@ export function ResultValueInput({ kind, value, onChange, inputRef, onEnter, lab
   );
 }
 
-export default function SampleDialog({ sampleId, onClose, onChanged }: { sampleId: number | null; onClose: () => void; onChanged?: () => void }) {
+export default function SampleDialog({ sampleId, onClose, onChanged, onEnterResults }: {
+  sampleId: number | null; onClose: () => void; onChanged?: () => void;
+  /** Water / EM / After Cleaning: send result entry to the run matrix instead of the table below. */
+  onEnterResults?: (id: number) => void;
+}) {
   const { me, isSupervisor } = useAuth();
   const [s, setS] = useState<SampleDetail | null>(null);
   const [editing, setEditing] = useState<Result | null>(null);
@@ -173,7 +177,14 @@ export default function SampleDialog({ sampleId, onClose, onChanged }: { sampleI
               </Alert>
             )}
 
-            {pending.length > 0 && !isVoid && (
+            {pending.length > 0 && !isVoid && isMonitoring && onEnterResults && (
+              <Alert severity="info" sx={{ mb: 2 }}
+                action={<Button color="inherit" variant="outlined" size="small" onClick={() => onEnterResults(s.id)}>Enter results</Button>}>
+                {pending.length} result(s) waiting. Enter them in the run matrix.
+              </Alert>
+            )}
+
+            {pending.length > 0 && !isVoid && !(isMonitoring && onEnterResults) && (
               <Box sx={{ mb: 2, p: 2, bgcolor: "rgba(42,120,214,.05)", borderRadius: 1, border: "1px solid #dbeafe" }}>
                 <Stack direction={{ xs: "column", md: "row" }} spacing={1.5} sx={{ mb: 1, alignItems: { md: "center" }, justifyContent: "space-between" }}>
                   <Typography variant="subtitle1">Enter results ({pending.length} waiting)</Typography>

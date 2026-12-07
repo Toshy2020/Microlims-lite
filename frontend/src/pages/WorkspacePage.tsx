@@ -37,11 +37,14 @@ export default function WorkspacePage() {
   const [pageSize, setPageSize] = useState(50);
   const [data, setData] = useState<{ page: Page<SampleRow>; counts: Record<string, number> } | null>(null);
   const [open, setOpen] = useState<number | null>(null);
+  const [focus, setFocus] = useState<number | null>(null);
+  /** Water / EM / After Cleaning runs with tests waiting go straight to the result matrix. */
+  const enterResults = (id: number) => { setOpen(null); setFocus(id); setTab("grid"); };
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
 
-  useEffect(() => { setTile("open"); setGroup(""); setPage(0); setTab("register"); setNotice((location.state as { notice?: string } | null)?.notice ?? ""); }, [area.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setTile("open"); setGroup(""); setPage(0); setTab("register"); setFocus(null); setNotice((location.state as { notice?: string } | null)?.notice ?? ""); }, [area.key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const isLocationArea = !usesItem(area.categories[0]);
   const groups = useMemo(
@@ -146,7 +149,7 @@ export default function WorkspacePage() {
               </TableHead>
               <TableBody>
                 {data?.page.items.map((r) => (
-                  <TableRow key={r.id} hover sx={{ cursor: "pointer", opacity: r.status === "Void" ? 0.55 : 1 }} onClick={() => setOpen(r.id)}>
+                  <TableRow key={r.id} hover sx={{ cursor: "pointer", opacity: r.status === "Void" ? 0.55 : 1 }} onClick={() => (isLocationArea && (r.status === "Received" || r.status === "InTesting") ? enterResults(r.id) : setOpen(r.id))}>
                     <TableCell><b>{r.sampleNo}</b></TableCell>
                     <TableCell>{fmtDateTime(r.receivedAt)}<Typography variant="caption" color="text.secondary"> · {r.receivedBy}</Typography></TableCell>
                     {area.categories.length > 1 && <TableCell>{categoryShort(r.category)}</TableCell>}
@@ -176,13 +179,14 @@ export default function WorkspacePage() {
         </Paper>
       ) : isLocationArea ? (
         <RunEntry key={area.key} filter={baseFilter} reloadKey={reloadKey}
-          onSaved={refresh} />
+          onSaved={refresh} focusId={focus} onOpen={setOpen} />
       ) : (
         <PendingGrid filter={baseFilter} isLocationArea={isLocationArea} reloadKey={reloadKey}
           onSaved={(n) => { setNotice(`${n} result(s) saved.`); refresh(); }} onOpen={setOpen} />
       )}
 
-      <SampleDialog sampleId={open} onClose={() => setOpen(null)} onChanged={refresh} />
+      <SampleDialog sampleId={open} onClose={() => setOpen(null)} onChanged={refresh}
+        onEnterResults={isLocationArea && tab === "register" ? enterResults : undefined} />
     </>
   );
 }

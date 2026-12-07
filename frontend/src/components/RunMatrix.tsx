@@ -32,8 +32,12 @@ const LEGEND = ["Tab next test", "Enter next location", "A absent", "P detected"
 /**
  * Result entry for Water, EM and After Cleaning: open runs on the left, the selected run as a locations × tests matrix on the right.
  */
-export default function RunEntry({ filter, reloadKey, onSaved }: {
+export default function RunEntry({ filter, reloadKey, onSaved, focusId, onOpen }: {
   filter: SampleFilter; reloadKey: number; onSaved: (n: number) => void;
+  /** Run to show first (e.g. the sample clicked in the register). */
+  focusId?: number | null;
+  /** Open the sample panel (details, history, review). */
+  onOpen?: (id: number) => void;
 }) {
   const [runs, setRuns] = useState<SampleRow[] | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
@@ -51,11 +55,11 @@ export default function RunEntry({ filter, reloadKey, onSaved }: {
         // A sample that still needs preparation has no tests yet.
         const open = d.page.items.filter((s) => s.status === "Received" || s.status === "InTesting");
         setRuns(open);
-        setSelected((cur) => cur ?? open[0]?.id ?? null);
+        setSelected((cur) => (focusId != null && open.some((s) => s.id === focusId) ? focusId : cur ?? open[0]?.id ?? null));
         setError("");
       })
       .catch((e) => setError(e.message));
-  }, [filter, reloadKey]);
+  }, [filter, reloadKey, focusId]);
 
   return (
     <Box sx={{ display: "flex", gap: 2, alignItems: "flex-start", flexDirection: { xs: "column", md: "row" } }}>
@@ -87,7 +91,7 @@ export default function RunEntry({ filter, reloadKey, onSaved }: {
       <Box sx={{ flex: 1, minWidth: 0, width: "100%" }}>
         {selected == null
           ? <Paper sx={{ p: 4, textAlign: "center", color: "text.secondary" }}>Select a run to enter its results.</Paper>
-          : <RunMatrix key={selected} sampleId={selected} typedRef={typedRef} onChanged={onSaved} />}
+          : <RunMatrix key={selected} sampleId={selected} typedRef={typedRef} onChanged={onSaved} onOpen={onOpen} />}
       </Box>
     </Box>
   );
@@ -95,7 +99,7 @@ export default function RunEntry({ filter, reloadKey, onSaved }: {
 
 const cellSx = { minWidth: 128, verticalAlign: "top", py: 1, px: 1 };
 
-function RunMatrix({ sampleId, onChanged, typedRef }: { sampleId: number; onChanged: (savedCount: number) => void; typedRef: { current: number } }) {
+function RunMatrix({ sampleId, onChanged, typedRef, onOpen }: { sampleId: number; onChanged: (savedCount: number) => void; typedRef: { current: number }; onOpen?: (id: number) => void }) {
   const { me } = useAuth();
   const navigate = useNavigate();
   const [run, setRun] = useState<MatrixRun | null>(null);
@@ -257,6 +261,7 @@ function RunMatrix({ sampleId, onChanged, typedRef }: { sampleId: number; onChan
               <MenuItem disabled={!canAbsent} onClick={() => bulk("absent")}>Set empty presence/absence to Absent</MenuItem>
               {category !== "Water" && <MenuItem disabled={!canLt1} onClick={() => bulk("lt1")}>Fill empty counts with &lt;1</MenuItem>}
             </Menu>
+            {onOpen && <Button onClick={() => onOpen(sampleId)}>Details</Button>}
             <Button startIcon={<PictureAsPdfIcon />} onClick={report} disabled={saved === 0}>Run report</Button>
           </Stack>
         </Stack>

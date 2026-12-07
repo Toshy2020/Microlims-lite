@@ -308,3 +308,51 @@ export interface HistoryEntry {
   newValue: string;
   reason: string;
 }
+
+/** One monitoring run (a prepared Water / EM / After Cleaning sample) as a locations × tests matrix. */
+export interface MatrixLocation {
+  id: number;
+  name: string;
+  description: string;
+  grade: string;
+  kind: string;
+}
+
+export interface MatrixResult {
+  id: number;
+  locationId: number;
+  testDefId: number;
+  testCode: string;
+  kind: ResultKind;
+  sampleType: string;
+  reviewState: ReviewState;
+  rawValue: string;
+  status: ResultStatus;
+  readings: string;
+  unit: string;
+  alertLimit: string;
+  actionLimit: string;
+  specLimit: string;
+  samplingPoints: number | null;
+}
+
+export interface MatrixRun {
+  sample: {
+    id: number;
+    sampleNo: string;
+    category: Category;
+    group: { id: number; name: string; grade: string } | null;
+    sampledAt: string;
+    status: SampleStatus;
+  };
+  locations: MatrixLocation[];
+  results: MatrixResult[];
+}
+
+export interface AddLocationsResult {
+  added: number;
+  alreadyPresent: number;
+  tests: number;
+  entered: number;
+  status: SampleStatus;
+}

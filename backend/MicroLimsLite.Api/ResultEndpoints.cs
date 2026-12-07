@@ -87,6 +87,11 @@ public static class ResultEndpoints
             return Results.Ok(new { s.Id, s.SampleNo, s.Status, tests = s.Results.Count });
         });
 
+        api.MapGet("/samples/{id:int}/matrix", (int id, LabDbContext db) => MatrixQueries.Build(db, id));
+
+        api.MapPost("/samples/{id:int}/add-locations", (int id, AddLocationsInput input, ResultService svc, ClaimsPrincipal p) =>
+            svc.AddLocations(id, input, p.Current()));
+
         api.MapPut("/samples/{id:int}", (int id, SampleDetailsUpdate u, ResultService svc, ClaimsPrincipal p) =>
         {
             var s = svc.UpdateDetails(id, u, p.Current());

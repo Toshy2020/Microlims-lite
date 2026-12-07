@@ -11,6 +11,7 @@ import type { Page, PendingRow, ResultStatus, SampleFilter, SampleRow } from "..
 import { GROUP_LABELS, LOCATION_LABELS, SAMPLE_STATUSES, WORK_AREAS, categoryShort, fmtDateTime, isoDate, sampleTypeLabel, usesItem } from "../lib/format";
 import { PageCard, PageHeader, SampleStatusChip, StatusChip, useMasterData } from "../components/common";
 import ReceiveDialog from "../components/ReceiveDialog";
+import RunEntry from "../components/RunMatrix";
 import SampleDialog, { LivePreview, ResultValueInput, toEntry } from "../components/SampleDialog";
 
 type Tile = { key: string; label: string; filter: Partial<SampleFilter>; count: (c: Record<string, number>) => number };
@@ -174,6 +175,9 @@ export default function WorkspacePage() {
             onPageChange={(_, p) => setPage(p)} onRowsPerPageChange={(e) => { setPageSize(Number(e.target.value)); setPage(0); }}
             rowsPerPageOptions={[25, 50, 100, 200]} />
         </Paper>
+      ) : isLocationArea ? (
+        <RunEntry key={area.key} filter={baseFilter} reloadKey={reloadKey}
+          onSaved={refresh} />
       ) : (
         <PendingGrid filter={baseFilter} isLocationArea={isLocationArea} reloadKey={reloadKey}
           onSaved={(n) => { setNotice(`${n} result(s) saved.`); refresh(); }} onOpen={setOpen} />

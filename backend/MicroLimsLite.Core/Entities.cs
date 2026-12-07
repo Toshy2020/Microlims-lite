@@ -60,7 +60,10 @@ public class Location
     public string Name { get; set; } = "";
     /// <summary>Water: where the point is (MicroLIMS WaterSamplingPoint.Location).</summary>
     public string Description { get; set; } = "";
+    /// <summary>After Cleaning: the part method, "Swab", "Rinse" or "Swab+Rinse" (see <see cref="PartMethods"/>).</summary>
     public string SubType { get; set; } = "";
+    /// <summary>After Cleaning: part code printed on the cleaning record (e.g. "08"). May be empty.</summary>
+    public string Code { get; set; } = "";
     public string Grade { get; set; } = "";
     /// <summary>EM: "Room" or "LAF" (MicroLIMS RoomKind); an LAF sits in a parent room.</summary>
     public string Kind { get; set; } = "";
@@ -80,6 +83,10 @@ public class LocationGroup
     public string Name { get; set; } = "";
     /// <summary>EM department class (e.g. D).</summary>
     public string Grade { get; set; } = "";
+    /// <summary>After Cleaning: machine / equipment code (e.g. COM-F-OS-D-20-203). May be empty.</summary>
+    public string Code { get; set; } = "";
+    /// <summary>After Cleaning: the EM department (another group of category EnvironmentalMonitoring) the machine belongs to.</summary>
+    public int? DepartmentId { get; set; }
     public bool IsActive { get; set; } = true;
 }
 

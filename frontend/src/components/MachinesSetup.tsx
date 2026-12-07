@@ -94,6 +94,17 @@ export default function MachinesSetup({ onChanged }: { onChanged: () => void }) 
       setOutcome(null); refresh();
     } catch (e) { setError((e as Error).message); }
   };
+  /** Tick every machine that matches the current filters, on all pages. */
+  const pickAllMatching = async () => {
+    const p = new URLSearchParams({ status, page: "1", pageSize: "1000" });
+    if (search) p.set("q", search);
+    if (departmentId !== "") p.set("departmentId", String(departmentId));
+    if (method) p.set("method", method);
+    try {
+      const all = await api.get<MachineList>(`/api/machines?${p}`);
+      setPicked((cur) => { const n = new Map(cur); all.items.forEach((m) => n.set(m.id, m)); return n; });
+    } catch (e) { setError((e as Error).message); }
+  };
   const pageItems = data?.items ?? [];
   const allOnPage = pageItems.length > 0 && pageItems.every((m) => picked.has(m.id));
   const someOnPage = pageItems.some((m) => picked.has(m.id));
@@ -168,6 +179,12 @@ export default function MachinesSetup({ onChanged }: { onChanged: () => void }) 
             {s.partsWithoutTest} active {s.partsWithoutTest === 1 ? "part has" : "parts have"} no test row and cannot be picked when receiving. Open the machine and edit the part to add one.
           </Alert>)}
 
+      {data && allOnPage && data.total > pageItems.length && picked.size < data.total && (
+        <Alert severity="info" sx={{ mb: 1 }}
+          action={<Button color="inherit" size="small" onClick={pickAllMatching}>Select all {data.total} machines</Button>}>
+          {picked.size} machine(s) selected. Only this page is ticked.
+        </Alert>
+      )}
       <Paper>
         <TableContainer>
           <Table size="small">
@@ -243,7 +260,7 @@ export default function MachinesSetup({ onChanged }: { onChanged: () => void }) 
             A machine that already has samples is not deleted, so no results are lost. You can switch it off instead.
           </Typography>
           {confirmDelete && confirmDelete.length > 1 && (
-            <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: "wrap" }}>
+            <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: "wrap", maxHeight: 240, overflowY: "auto", p: 1, border: "1px solid #e5e7eb", borderRadius: 1 }}>
               {confirmDelete.map((m) => <Chip key={m.id} size="small" label={m.name} />)}
             </Stack>
           )}

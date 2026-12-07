@@ -182,11 +182,11 @@ public static class ReportEndpoints
             Excel.AddSheet(wb, "Results", "All results", sub, RowColumns.Select(c => c.Header).ToArray(),
                 rows.Select(r => RowColumns.Select(c => c.Get(r)).ToArray()));
             Excel.AddSheet(wb, "Samples", "All samples (including waiting and void)", sub,
-                ["Sample ID", "Category", "Item / Location", "Group", "Batch / Lot", "Control no.", "Cause of testing", "Production stage", "Sampled by",
+                ["Sample ID", "Category", "Item / Location", "Group", "Batch / Lot", "Control no.", "Cause of testing", "Production stage", "Sampled by", "Sampling method",
                  "Quantity", "Sampled", "Received", "Received by", "Status", "Void reason"],
                 db.Samples.AsNoTracking().Include(s => s.Item).Include(s => s.Location).Include(s => s.GroupRef).OrderBy(s => s.Id).ToList()
                     .Select(s => new object?[] { s.SampleNo, Label(s.Category), s.Item?.Name ?? s.GroupRef?.Name ?? s.Location?.Name, s.Item?.Code ?? "",
-                        s.BatchLot, s.ControlNumber, s.CauseOfTesting, s.ProductionStage, s.SampledBy, s.Quantity, s.SampledAt, s.CreatedAt, s.CreatedBy,
+                        s.BatchLot, s.ControlNumber, s.CauseOfTesting, s.ProductionStage, s.SampledBy, s.SamplingMethod, s.Quantity, s.SampledAt, s.CreatedAt, s.CreatedBy,
                         s.Status.ToString(), s.VoidReason }));
             Excel.AddSheet(wb, "Items", "Products & materials", sub, ["Id", "Category", "Name", "Code", "SOP/STM", "Supplier", "Min. sample qty", "Unit", "Active"],
                 db.Items.AsNoTracking().ToList().Select(i => new object?[] { i.Id, Label(i.Category), i.Name, i.Code, i.SopNumber, i.Supplier, i.MinSampleQuantity, i.MinSampleQuantityUnit, i.IsActive }));

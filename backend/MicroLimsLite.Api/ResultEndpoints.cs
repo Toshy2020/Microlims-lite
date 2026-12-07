@@ -59,7 +59,7 @@ public static class ResultEndpoints
             LimitConfig? Cfg(TestResult r) => r.ReviewState == ReviewState.Pending && r.LimitConfigId is { } c ? cfgs.GetValueOrDefault(c) : null;
             return new
             {
-                s.Id, s.SampleNo, s.Category, s.Item, s.Location, s.BatchLot, s.Supplier, s.SamplingPosition, s.SampleType,
+                s.Id, s.SampleNo, s.Category, s.Item, s.Location, s.BatchLot, s.Supplier, s.SamplingPosition, s.SamplingMethod, s.SampleType,
                 s.SampledAt, s.CleaningDate, s.Comments, receivedBy = s.CreatedBy, receivedAt = s.CreatedAt, s.Status,
                 s.ControlNumber, s.CauseOfTesting, s.ProductionStage, s.SampledBy, s.Quantity, s.MfgDate, s.ExpDate,
                 s.PreviousProduct, s.PreviousBatch, s.CleaningTechniques, s.VoidReason,

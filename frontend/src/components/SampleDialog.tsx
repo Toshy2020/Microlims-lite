@@ -23,6 +23,7 @@ interface SampleDetail {
   batchLot: string;
   supplier: string;
   samplingPosition: string;
+  samplingMethod: string;
   sampleType: string;
   sampledAt: string;
   cleaningDate: string | null;
@@ -156,6 +157,7 @@ export default function SampleDialog({ sampleId, onClose, onChanged }: { sampleI
               {s.quantity && <Info label="Quantity" value={s.quantity} />}
               {(s.mfgDate || s.expDate) && <Info label="Mfg / Exp" value={`${fmtDate(s.mfgDate) || "–"} / ${fmtDate(s.expDate) || "–"}`} />}
               {s.samplingPosition && <Info label="Position" value={s.samplingPosition} />}
+              {s.samplingMethod && <Info label="Sampling method" value={s.samplingMethod} />}
               {s.sampleType && <Info label="Sample type" value={sampleTypeLabel(s.sampleType)} />}
               {s.cleaningDate && <Info label="Cleaning date" value={fmtDate(s.cleaningDate)} />}
               {(s.previousProduct || s.previousBatch) && <Info label="Previous product / batch" value={`${s.previousProduct || "–"} / ${s.previousBatch || "–"}`} />}
@@ -322,7 +324,7 @@ function EditDetailsDialog({ sample: s, onClose, onSave, error }: {
   const [v, setV] = useState({
     sampledAt: toLocal(s.sampledAt), batchLot: s.batchLot, controlNumber: s.controlNumber, causeOfTesting: s.causeOfTesting,
     productionStage: s.productionStage, sampledBy: s.sampledBy, quantity: s.quantity, mfgDate: toDate(s.mfgDate), expDate: toDate(s.expDate),
-    supplier: s.supplier, samplingPosition: s.samplingPosition, sampleType: s.sampleType, cleaningDate: toDate(s.cleaningDate),
+    supplier: s.supplier, samplingPosition: s.samplingPosition, samplingMethod: s.samplingMethod ?? "", sampleType: s.sampleType, cleaningDate: toDate(s.cleaningDate),
     previousProduct: s.previousProduct, previousBatch: s.previousBatch, cleaningTechniques: s.cleaningTechniques, comments: s.comments, reason: "",
   });
   const item = usesItem(s.category);
@@ -366,6 +368,7 @@ function EditDetailsDialog({ sample: s, onClose, onSave, error }: {
               </Grid>
             </>
           )}
+          {s.category === "Water" && <Grid size={{ xs: 12, md: 4 }}>{lookup("samplingMethod", "Sampling method", "SamplingMethod")}</Grid>}
           {s.category === "AfterCleaning" && (
             <>
               <Grid size={{ xs: 12, md: 4 }}>{date("cleaningDate", "Cleaning date")}</Grid>

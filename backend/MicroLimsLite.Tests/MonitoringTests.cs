@@ -190,4 +190,30 @@ public class MonitoringTests
         Assert.Equal("10;20;30;40;50", r.Readings);
         Assert.Equal(ResultStatus.AlertLimitExceeded, r.Status);
     }
+
+    [Fact]
+    public void Receive_Water_StoresSamplingMethod_AndDetailsCanChangeIt()
+    {
+        var (db, svc) = Setup();
+        var water = Group(db, SampleCategory.Water, "Water system");
+        var s = svc.Receive(new ReceiveInput(SampleCategory.Water,
+            [new ReceiveRow(null, null, new DateTime(2026, 11, 3), CauseOfTesting: "Routine", Quantity: "500 mL", GroupId: water.Id, SamplingMethod: " Direct tap ")]), Ana)[0];
+        Assert.Equal("Direct tap", db.Samples.Find(s.Id)!.SamplingMethod);
+        svc.UpdateDetails(s.Id, new SampleDetailsUpdate(s.SampledAt, CauseOfTesting: "Routine", Quantity: "500 mL", SamplingMethod: "Sampling valve", Reason: "typo"), new CurrentUser("sue", UserRole.Supervisor));
+        Assert.Equal("Sampling valve", db.Samples.Find(s.Id)!.SamplingMethod);
+        Assert.Contains(db.SampleEvents, e => e.SampleId == s.Id && e.Details.Contains("Sampling method: Direct tap → Sampling valve"));
+    }
+
+    [Fact]
+    public void SamplingMethodLookup_IsSeeded_OnExistingDatabaseWithOtherLists()
+    {
+        using var db = TestDb.Create();
+        SeedImporter.ImportIfEmpty(db);
+        db.Lookups.RemoveRange(db.Lookups.Where(l => l.ListKey == LookupLists.SamplingMethod));
+        db.SaveChanges();
+        SeedImporter.ImportIfEmpty(db); // as at startup on the live database
+        Assert.Equal(["Aseptic flush", "Direct tap", "Sampling valve"],
+            db.Lookups.Where(l => l.ListKey == LookupLists.SamplingMethod).OrderBy(l => l.SortOrder).Select(l => l.Name));
+        Assert.Contains(LookupLists.SamplingMethod, LookupLists.All);
+    }
 }

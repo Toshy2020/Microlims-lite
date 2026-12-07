@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   Alert, Box, Button, Chip, Grid, MenuItem, Paper, Stack, Tab, Table, TableBody, TableCell, TableContainer, TableHead,
   TablePagination, TableRow, Tabs, TextField, Typography,
@@ -10,7 +10,6 @@ import { hasValue } from "../lib/readings";
 import type { Page, PendingRow, ResultStatus, SampleFilter, SampleRow } from "../lib/types";
 import { GROUP_LABELS, LOCATION_LABELS, SAMPLE_STATUSES, WORK_AREAS, categoryShort, fmtDateTime, isoDate, sampleTypeLabel, usesItem } from "../lib/format";
 import { PageCard, PageHeader, SampleStatusChip, StatusChip, useMasterData } from "../components/common";
-import ReceiveDialog from "../components/ReceiveDialog";
 import RunEntry from "../components/RunMatrix";
 import SampleDialog, { LivePreview, ResultValueInput, toEntry } from "../components/SampleDialog";
 
@@ -25,6 +24,7 @@ const TILES: Tile[] = [
 export default function WorkspacePage() {
   const { area: areaKey } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const area = WORK_AREAS.find((a) => a.key === areaKey) ?? WORK_AREAS[0];
   const md = useMasterData();
   const [tab, setTab] = useState<"register" | "grid">("register");
@@ -36,13 +36,12 @@ export default function WorkspacePage() {
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(50);
   const [data, setData] = useState<{ page: Page<SampleRow>; counts: Record<string, number> } | null>(null);
-  const [receiveOpen, setReceiveOpen] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
 
-  useEffect(() => { setTile("open"); setGroup(""); setPage(0); setTab("register"); setNotice(""); }, [area.key]);
+  useEffect(() => { setTile("open"); setGroup(""); setPage(0); setTab("register"); setNotice((location.state as { notice?: string } | null)?.notice ?? ""); }, [area.key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const isLocationArea = !usesItem(area.categories[0]);
   const groups = useMemo(
@@ -71,7 +70,7 @@ export default function WorkspacePage() {
   return (
     <>
       <PageHeader title="Workspace" subtitle="Receive samples, then enter their results when they are ready."
-        actions={<Button variant="contained" startIcon={<AddIcon />} onClick={() => setReceiveOpen(true)}>Receive samples</Button>} />
+        actions={<Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate(`/workspace/receive?type=${area.key}`)}>Receive samples</Button>} />
       <Paper sx={{ mb: 2 }}>
         <Tabs value={area.key} onChange={(_, v) => navigate(`/workspace/${v}`)} variant="scrollable" allowScrollButtonsMobile>
           {WORK_AREAS.map((a) => <Tab key={a.key} value={a.key} label={a.label} />)}
@@ -183,12 +182,6 @@ export default function WorkspacePage() {
           onSaved={(n) => { setNotice(`${n} result(s) saved.`); refresh(); }} onOpen={setOpen} />
       )}
 
-      <ReceiveDialog open={receiveOpen} categories={area.categories} md={md} onClose={() => setReceiveOpen(false)}
-        onReceived={(created) => {
-          setReceiveOpen(false);
-          setNotice(`Received ${created.length} sample(s): ${created.map((c) => c.sampleNo).join(", ")}. Their tests are waiting for results.`);
-          setTab("register"); setTile("open"); refresh();
-        }} />
       <SampleDialog sampleId={open} onClose={() => setOpen(null)} onChanged={refresh} />
     </>
   );

@@ -41,8 +41,9 @@ public static class LookupLists
     public const string ProductionStage = "ProductionStage";
     public const string CleaningTechnique = "CleaningTechnique";
     public const string Unit = "Unit";
+    public const string SamplingMethod = "SamplingMethod";
 
-    public static readonly IReadOnlyList<string> All = [Sampler, CauseOfTesting, ProductionStage, CleaningTechnique, Unit];
+    public static readonly IReadOnlyList<string> All = [Sampler, CauseOfTesting, ProductionStage, CleaningTechnique, Unit, SamplingMethod];
 }
 
 public enum UserRole { Analyst, Supervisor }

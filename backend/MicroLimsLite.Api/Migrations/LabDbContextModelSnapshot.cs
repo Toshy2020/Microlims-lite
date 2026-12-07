@@ -385,6 +385,10 @@ namespace MicroLimsLite.Api.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("SamplingMethod")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("SamplingPosition")
                         .IsRequired()
                         .HasColumnType("TEXT");

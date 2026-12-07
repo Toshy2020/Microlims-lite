@@ -27,7 +27,8 @@ public record ReceiveRow(
     int? GroupId = null,
     List<int>? LimitConfigIds = null,
     string? StorageCondition = null,
-    int? StorageHours = null);
+    int? StorageHours = null,
+    string? SamplingMethod = null);
 
 /// <summary>The preparation checklist: which location configurations (location × test) the sample covers.</summary>
 public record PrepareInput(List<int> LimitConfigIds, string? StorageCondition = null, int? StorageHours = null);
@@ -65,7 +66,8 @@ public record SampleDetailsUpdate(
     string? PreviousBatch = null,
     string? CleaningTechniques = null,
     string? Comments = null,
-    string? Reason = null);
+    string? Reason = null,
+    string? SamplingMethod = null);
 
 public record ApplicableTest(int TestDefId, string Code, string Name, ResultKind Kind, string Unit, string SampleType, string Alert, string Action, string Spec);
 
@@ -112,6 +114,7 @@ public class ResultService(LabDbContext db)
                 sample.Supplier = T(row.Supplier);
                 sample.SamplingPosition = T(row.SamplingPosition);
                 sample.SampleType = T(row.SampleType);
+                sample.SamplingMethod = T(row.SamplingMethod);
                 sample.CleaningDate = row.CleaningDate;
                 sample.PreviousProduct = T(row.PreviousProduct);
                 sample.PreviousBatch = T(row.PreviousBatch);
@@ -463,6 +466,7 @@ public class ResultService(LabDbContext db)
         Set("Exp date", s.ExpDate, u.ExpDate, v => s.ExpDate = v);
         Set("Supplier", s.Supplier, T(u.Supplier), v => s.Supplier = v);
         Set("Position", s.SamplingPosition, T(u.SamplingPosition), v => s.SamplingPosition = v);
+        Set("Sampling method", s.SamplingMethod, T(u.SamplingMethod), v => s.SamplingMethod = v);
         Set("Sample type", s.SampleType, T(u.SampleType), v => s.SampleType = v);
         Set("Cleaning date", s.CleaningDate, u.CleaningDate, v => s.CleaningDate = v);
         Set("Previous product", s.PreviousProduct, T(u.PreviousProduct), v => s.PreviousProduct = v);

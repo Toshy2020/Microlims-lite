@@ -130,6 +130,8 @@ public class Sample
     public string BatchLot { get; set; } = "";
     public string Supplier { get; set; } = "";
     public string SamplingPosition { get; set; } = "";
+    /// <summary>Water: how the sample was taken (lookup list SamplingMethod).</summary>
+    public string SamplingMethod { get; set; } = "";
     public string SampleType { get; set; } = "";
     public DateTime SampledAt { get; set; }
     public DateTime? CleaningDate { get; set; }

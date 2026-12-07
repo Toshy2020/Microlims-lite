@@ -17,6 +17,7 @@ public static class SeedImporter
         [LookupLists.ProductionStage] = ["Bulk", "In-process", "Finished", "Stability"],
         [LookupLists.CleaningTechnique] = ["UV", "HPLC", "ICP"],
         [LookupLists.Unit] = ["CFU/g", "CFU/mL", "CFU/100 mL", "CFU/plate", "CFU/m³", "CFU/swab"],
+        [LookupLists.SamplingMethod] = ["Aseptic flush", "Direct tap", "Sampling valve"],
         [LookupLists.Sampler] = [],
     };
 

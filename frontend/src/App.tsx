@@ -18,6 +18,7 @@ import { AuthContext } from "./auth";
 import LoginPage from "./pages/LoginPage";
 import DashboardPage from "./pages/DashboardPage";
 import WorkspacePage from "./pages/WorkspacePage";
+import ReceivePage from "./pages/ReceivePage";
 import SearchPage from "./pages/SearchPage";
 import TrendsPage from "./pages/TrendsPage";
 import ReportsPage from "./pages/ReportsPage";
@@ -66,6 +67,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<DashboardPage />} />
           <Route path="/workspace" element={<Navigate to="/workspace/products" replace />} />
+          <Route path="/workspace/receive" element={<ReceivePage />} />
           <Route path="/workspace/:area" element={<WorkspacePage />} />
           <Route path="/enter" element={<Navigate to="/workspace/products" replace />} />
           <Route path="/search" element={<SearchPage />} />

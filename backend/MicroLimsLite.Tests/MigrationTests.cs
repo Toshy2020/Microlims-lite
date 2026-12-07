@@ -98,4 +98,37 @@ public class MigrationTests
             File.Delete(path);
         }
     }
+
+    /// <summary>Live database before the sampling method: existing samples keep their data and get an empty method; the lookup list is seeded.</summary>
+    [Fact]
+    public void UpgradeToSamplingMethod_KeepsSamples_MethodEmpty_ListSeeded()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"mll-mig-{Guid.NewGuid():N}.db");
+        var options = new DbContextOptionsBuilder<LabDbContext>()
+            .UseSqlite($"Data Source={path}", o => o.MigrationsAssembly("MicroLimsLite.Api")).Options;
+        try
+        {
+            using (var db = new LabDbContext(options))
+            {
+                db.GetService<IMigrator>().Migrate("20261207172053_AfterCleaningMachineCodes");
+                db.Database.ExecuteSqlRaw("INSERT INTO Lookups (ListKey, Name, SortOrder, IsActive) VALUES ('CauseOfTesting', 'Routine', 0, 1);");
+                db.Database.ExecuteSqlRaw(@"INSERT INTO Samples (Id, SampleNo, Category, BatchLot, Supplier, SamplingPosition, SampleType, SampledAt, Comments, CreatedBy, CreatedAt, Status, Prepared, StorageCondition, ControlNumber, CauseOfTesting, ProductionStage, SampledBy, Quantity, PreviousProduct, PreviousBatch, CleaningTechniques, VoidReason)
+                      VALUES (1, 'W-2026-00001', 2, '', '', '', '', '2026-11-01', 'keep me', 'ana', '2026-11-01', 1, 1, '', '', 'Routine', '', '', '', '', '', '', '');");
+            }
+            using (var db = new LabDbContext(options))
+            {
+                db.Database.Migrate();
+                SeedImporter.ImportIfEmpty(db);
+                var s = db.Samples.Find(1)!;
+                Assert.Equal("keep me", s.Comments);
+                Assert.Equal("", s.SamplingMethod);
+                Assert.Equal(3, db.Lookups.Count(l => l.ListKey == LookupLists.SamplingMethod));
+            }
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            File.Delete(path);
+        }
+    }
 }

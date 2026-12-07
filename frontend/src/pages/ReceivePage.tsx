@@ -178,7 +178,11 @@ export default function ReceivePage() {
     }
     setBusy(false);
     if (!failure) {
-      const notice = `Received ${received.length} sample(s): ${received.map((c) => c.sampleNo).join(", ")}. Their tests are waiting for results.`;
+      const toPrepare = received.filter((c) => c.status === "NeedsPreparation").length;
+      const notice = `Received ${received.length} sample(s): ${received.map((c) => c.sampleNo).join(", ")}. ` +
+        (toPrepare === 0 ? "Their tests are waiting for results."
+          : toPrepare === received.length ? "Choose their tests with Prepare in the Sample register."
+          : `${toPrepare} still need preparation in the Sample register; the rest are waiting for results.`);
       navigate(`/workspace/${area.key}`, { state: { notice } });
       return;
     }

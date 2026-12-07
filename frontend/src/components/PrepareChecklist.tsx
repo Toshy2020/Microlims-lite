@@ -69,7 +69,7 @@ export function PrepareChecklist({ groupId, category, value, onChange, hideStora
           return (
             <Grid key={l.id} size={{ xs: 12, sm: 6, md: 4 }}>
               <Paper sx={{ p: 1.5, height: "100%", borderColor: n ? "primary.main" : undefined, bgcolor: n ? "rgba(92,20,119,.03)" : undefined }}>
-                <Stack direction="row" sx={{ alignItems: "flex-start" }}>
+                <Stack component="label" direction="row" sx={{ alignItems: "flex-start", cursor: ids.length ? "pointer" : "default" }}>
                   <Checkbox sx={{ p: 0.5, mr: 0.5 }} disabled={ids.length === 0} checked={ids.length > 0 && n === ids.length} indeterminate={n > 0 && n < ids.length}
                     onChange={(e) => { const next = new Set(chosen); ids.forEach((id) => (e.target.checked ? next.add(id) : next.delete(id))); set(next); }} />
                   <Box sx={{ minWidth: 0 }}>

@@ -85,11 +85,11 @@ The same image runs on any Docker host (Railway, Fly.io, Azure App Service, a co
 | Screen | What you do there |
 |---|---|
 | **Dashboard** | Results this week, excursions in the last 30 days, results waiting for review, excursions per month, latest excursions. |
-| **Workspace** | One tab per lab area: Finished Products · Raw & Packaging Materials · Water · EM · After Cleaning. **Receive samples** opens a multi-row grid (paste rows from Excel into the first column). Products and materials: one row per batch, with the item's tests. **Water / EM / After Cleaning work as in the full MicroLIMS:** one sample per water system, department or machine; **Choose locations** on the row opens the preparation checklist (rooms, sampling points or machine parts, and for water the storage condition) — or leave it, and the sample waits as *Needs preparation* until someone prepares it from the sample panel. Status tiles filter the **sample register**; click a sample to prepare it, enter results per location, edit details, review or void it. **Enter results** lists every waiting test in the area, sorted by test, so a column can be typed straight down. |
+| **Workspace** | One tab per lab area: Finished Products · Raw & Packaging Materials · Water · EM · After Cleaning. **Receive samples** opens a full page with **one card per sample**: the fields follow the sample type (product/material: item, batch, mfg/exp MM/yyyy, production stage; water: system, volume, sampling method; EM: department; after cleaning: machine, previous product and batch, cleaning techniques). Cards can be duplicated, collapsed and checked field by field, and **Paste rows from Excel** turns a block of rows into cards after you map the columns once. Water / EM / After Cleaning: one sample per water system, department or machine; **Choose points / rooms / parts** on the card prepares it now, or leave it and the sample waits as *Needs preparation*. Status tiles filter the **sample register**. **Enter results** shows the open runs on the left and a **matrix** on the right: locations down, tests across, one box per plate or sampling location; keyboard shortcuts (`A` absent, `D` detected, `<` below 1, `Ctrl+D` fill down), bulk fill, and **Add a location that was also sampled in this run**. Products and materials list every waiting test, sorted by test, so a column can be typed straight down. |
 | **Search** | Free text (sample ID, batch, room, organism…) plus filters. Click a row for the full sample, its change history, editing and review. Supervisors can tick rows and mark them reviewed. Export to Excel, CSV or PDF. |
 | **Trends** | Results over time for one test, with alert / action / spec lines. Pick several locations to overlay them. Summary statistics under the chart. Export PNG, Excel or PDF. |
 | **Reports & Export** | Ready-made reports (monthly EM by room, EM by grade, water per point, after-cleaning by machine, excursion list, product batches, raw materials by supplier, pending review) or build your own: filters, grouping, columns, chart. Save reports for reuse. Export Excel, CSV, PDF, or **all data** as one workbook. |
-| **Setup** *(supervisors)* | Tests; **Items** (products, raw and packaging materials) with a workspace per item: Overview and Tests & specifications; locations (water points, EM rooms with sampling positions, machine parts); all limits; organisms; users; **Dropdown lists** (cause of testing, samplers, production stages, cleaning techniques, units); backup. |
+| **Setup** *(supervisors)* | Tests; **Items** (products, raw and packaging materials) with a workspace per item: Overview and Tests & specifications; locations (water points, EM rooms with sampling positions, machine parts); all limits; organisms; users; **Dropdown lists** (cause of testing, samplers, production stages, cleaning techniques, sampling methods, units); backup. |
 
 ### Sample status
 
@@ -97,8 +97,9 @@ The same image runs on any Docker host (Railway, Fly.io, Azure App Service, a co
 
 ### Water, EM and After Cleaning (as in the full MicroLIMS)
 
+- **Setup → After Cleaning machines:** a list of machines (code, name, department) with a page per machine for its parts (code, method Swab / Rinse / Swab+Rinse, tests and limits). **Import parts from Excel** uploads a workbook, maps its columns, shows what will be added or changed, then commits it.
 - **Setup → Locations:** water systems → sampling points (code, where it is) → tests and limits; departments (class) → rooms or LAF units (grade, parent room) → sample type, test and limits; machines → parts → swab / rinse count tests and pathogen tests.
-- **Receive** one sample per water system / department / machine (cause, sampled by, control no., sampled at; water: quantity; after cleaning: previous product and batch, required).
+- **Receive** one sample per water system / department / machine (cause, sampled by, control no., sampled at; water: volume and sampling method; after cleaning: previous product and batch, required).
 - **Prepare**: tick the locations; each brings its configured tests. Water also records storage (room temperature, or refrigerator with hours).
 - **EM sampling locations:** each room test can have a **number of sampling locations** (Setup → Locations → room → test, e.g. 5 settle plates). At entry the analyst gets one box per location, all are required, and the room result is their average.
 - **Results per location:** type the plate readings separated by commas ("12, 15"); the average is the result, rounded — EM and After Cleaning show **"<1"** below 1. Pathogens are **Absent / Detected**. Without a configured unit: passive air CFU/plate/4 hours, surface and swab CFU/25 cm2, rinse and water CFU/mL.
@@ -140,7 +141,7 @@ Limits accept the same text as the full MicroLIMS: `50`, `NMT 50`, `NLT 10`, `10
 | `frontend/.../reports/utils/exportPdf.ts` | `frontend/src/lib/exportPdf.ts` (generalised) |
 | Theme typography and chart palette | `frontend/src/theme.ts`, `format.ts` |
 | Receiving configuration lists and their seed (`DbSeeder`: causes of testing; `ProductionStageRole`; cleaning techniques) | Dropdown lists, `SeedImporter.DefaultLookups` |
-| Receiving & testing workspace, multi-row receiving grid with paste, sample statuses | Workspace page, `ReceiveDialog`, `SampleStatus` (without testing workflows) |
+| Receiving & testing workspace, multi-row receiving grid with paste, sample statuses | Workspace and Receive samples pages, `SampleStatus` (without testing workflows) |
 | Items page + item workspace (Overview, Tests, Specifications) | Setup → Items |
 
 ---

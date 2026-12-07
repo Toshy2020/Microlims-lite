@@ -94,4 +94,36 @@ public class MachineApiTests : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.Forbidden, (await ana.PostAsJsonAsync("/api/machines/import/plan", body)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await ana.PostAsJsonAsync("/api/machines", new { name = "Nope" })).StatusCode);
     }
+
+    [Fact]
+    public async Task DeleteMachine_RemovesUnusedMachineWithParts_ButRefusesOneWithSamples()
+    {
+        var sup = await Supervisor();
+        var tests = await sup.GetFromJsonAsync<JsonElement>("/api/tests");
+        var test = tests.EnumerateArray().First(t => t.GetProperty("code").GetString() == "After cleaning TAMC").GetProperty("id").GetInt32();
+        async Task<int> NewMachine(string name)
+        {
+            var m = await (await sup.PostAsJsonAsync("/api/machines", new { name, code = "", departmentId = (int?)null })).Content.ReadFromJsonAsync<JsonElement>();
+            var id = m.GetProperty("id").GetInt32();
+            (await sup.PostAsJsonAsync($"/api/machines/{id}/parts", new { name = "Bowl", code = "01", method = "Swab", testDefId = test, spec = "NMT 100", unit = "" })).EnsureSuccessStatusCode();
+            return id;
+        }
+
+        var unused = await NewMachine("Delete me");
+        var del = await sup.DeleteAsync($"/api/machines/{unused}");
+        Assert.Equal(HttpStatusCode.OK, del.StatusCode);
+        Assert.Equal(1, (await del.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("parts").GetInt32());
+        Assert.Equal(HttpStatusCode.NotFound, (await sup.GetAsync($"/api/machines/{unused}")).StatusCode);
+
+        var used = await NewMachine("Keep me");
+        (await sup.PostAsJsonAsync("/api/samples/receive", new
+        {
+            category = "AfterCleaning",
+            rows = new[] { new { groupId = used, sampledAt = DateTime.Now, causeOfTesting = "Routine", previousProduct = "P", previousBatch = "B1" } },
+        })).EnsureSuccessStatusCode();
+        var refused = await sup.DeleteAsync($"/api/machines/{used}");
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Contains("Switch it off", await refused.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.OK, (await sup.GetAsync($"/api/machines/{used}")).StatusCode);
+    }
 }

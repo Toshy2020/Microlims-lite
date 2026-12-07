@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  Alert, Box, Button, Chip, IconButton, InputAdornment, Menu, MenuItem, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead,
+  Alert, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, InputAdornment, Menu, MenuItem, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead,
   TablePagination, TableRow, TextField, Tooltip, Typography,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import EditIcon from "@mui/icons-material/EditOutlined";
 import SearchIcon from "@mui/icons-material/Search";
 import UploadIcon from "@mui/icons-material/UploadFileOutlined";
+import DeleteIcon from "@mui/icons-material/DeleteOutlined";
 import MoreIcon from "@mui/icons-material/MoreVert";
 import CheckIcon from "@mui/icons-material/CheckCircleOutlined";
 import WarningIcon from "@mui/icons-material/WarningAmberOutlined";
@@ -48,6 +49,12 @@ export default function MachinesSetup({ onChanged }: { onChanged: () => void }) 
   const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState(false);
   const [menu, setMenu] = useState<{ el: HTMLElement; machine: MachineRow } | null>(null);
+  /** Machines ticked for deletion (kept across pages and filters). */
+  const [picked, setPicked] = useState<Map<number, MachineRow>>(new Map());
+  const [confirmDelete, setConfirmDelete] = useState<MachineRow[] | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [outcome, setOutcome] = useState<{ deleted: string[]; refused: MachineRow[] } | null>(null);
+  const togglePick = (m: MachineRow) => setPicked((cur) => { const n = new Map(cur); if (n.has(m.id)) n.delete(m.id); else n.set(m.id, m); return n; });
 
   useEffect(() => { const t = setTimeout(() => { setSearch(q); setPage(0); }, 250); return () => clearTimeout(t); }, [q]);
   useEffect(() => { void api.get<LocationGroup[]>("/api/groups?category=EnvironmentalMonitoring").then(setDepartments); }, []);
@@ -69,6 +76,28 @@ export default function MachinesSetup({ onChanged }: { onChanged: () => void }) 
     } catch (e) { setError((e as Error).message); }
   };
 
+  /** Deletes one by one; a machine that already has samples is refused by the server and listed for switching off. */
+  const deleteMachines = async (machines: MachineRow[]) => {
+    setDeleting(true); setError("");
+    const deleted: string[] = [];
+    const refused: MachineRow[] = [];
+    for (const m of machines) {
+      try { await api.del(`/api/machines/${m.id}`); deleted.push(m.name); } catch { refused.push(m); }
+    }
+    setDeleting(false); setConfirmDelete(null); setPicked(new Map());
+    setOutcome({ deleted, refused });
+    refresh();
+  };
+  const switchOff = async (machines: MachineRow[]) => {
+    try {
+      for (const m of machines) await api.put(`/api/machines/${m.id}`, { name: m.name, code: m.code, departmentId: m.departmentId, isActive: false });
+      setOutcome(null); refresh();
+    } catch (e) { setError((e as Error).message); }
+  };
+  const pageItems = data?.items ?? [];
+  const allOnPage = pageItems.length > 0 && pageItems.every((m) => picked.has(m.id));
+  const someOnPage = pageItems.some((m) => picked.has(m.id));
+
   const s = data?.summary;
   const from = data && data.total > 0 ? page * PAGE_SIZE + 1 : 0;
   const to = data ? Math.min(data.total, (page + 1) * PAGE_SIZE) : 0;
@@ -86,6 +115,15 @@ export default function MachinesSetup({ onChanged }: { onChanged: () => void }) 
         </Stack>
       </Stack>
       {error && <Alert severity="error" onClose={() => setError("")} sx={{ mb: 2 }}>{error}</Alert>}
+      {outcome && (
+        <Alert severity={outcome.refused.length ? "warning" : "success"} onClose={() => setOutcome(null)} sx={{ mb: 2 }}
+          action={outcome.refused.length > 0 && outcome.refused.some((m) => m.isActive)
+            ? <Button color="inherit" size="small" variant="outlined" onClick={() => switchOff(outcome.refused.filter((m) => m.isActive))}>Switch {outcome.refused.length === 1 ? "it" : "them"} off</Button>
+            : undefined}>
+          {outcome.deleted.length > 0 && <>Deleted {outcome.deleted.length} machine(s) with their parts: {outcome.deleted.join(", ")}. </>}
+          {outcome.refused.length > 0 && <>Not deleted because they have samples (their results are kept): {outcome.refused.map((m) => m.name).join(", ")}. Switch them off to hide them.</>}
+        </Alert>
+      )}
 
       {s && (
         <Stack direction="row" spacing={1.5} useFlexGap sx={{ mb: 2, flexWrap: "wrap" }}>
@@ -112,6 +150,12 @@ export default function MachinesSetup({ onChanged }: { onChanged: () => void }) 
           <MenuItem value="active">Active</MenuItem><MenuItem value="inactive">Inactive</MenuItem><MenuItem value="all">All</MenuItem>
         </TextField>
         <Box sx={{ flex: 1 }} />
+        {picked.size > 0 && (
+          <>
+            <Button size="small" onClick={() => setPicked(new Map())}>Clear selection</Button>
+            <Button color="error" variant="contained" startIcon={<DeleteIcon />} onClick={() => setConfirmDelete([...picked.values()])}>Delete {picked.size} selected</Button>
+          </>
+        )}
         {data && <Typography variant="body2" color="text.secondary">{data.total} machines · {data.partsTotal} parts</Typography>}
       </Stack>
 
@@ -129,6 +173,10 @@ export default function MachinesSetup({ onChanged }: { onChanged: () => void }) 
           <Table size="small">
             <TableHead>
               <TableRow>
+                <TableCell padding="checkbox">
+                  <Checkbox size="small" checked={allOnPage} indeterminate={!allOnPage && someOnPage} slotProps={{ input: { "aria-label": "Select all machines on this page" } }}
+                    onChange={(e) => setPicked((cur) => { const n = new Map(cur); pageItems.forEach((m) => (e.target.checked ? n.set(m.id, m) : n.delete(m.id))); return n; })} />
+                </TableCell>
                 <TableCell>Machine</TableCell><TableCell>Department</TableCell><TableCell align="right">Parts</TableCell><TableCell>Methods</TableCell>
                 <TableCell align="right">Tests</TableCell><TableCell>Status</TableCell><TableCell>Flags</TableCell><TableCell />
               </TableRow>
@@ -136,6 +184,9 @@ export default function MachinesSetup({ onChanged }: { onChanged: () => void }) 
             <TableBody>
               {data?.items.map((m) => (
                 <TableRow key={m.id} hover sx={{ cursor: "pointer", opacity: m.isActive ? 1 : 0.6 }} onClick={() => navigate(`/setup/machines/${m.id}`)}>
+                  <TableCell padding="checkbox" onClick={(e) => e.stopPropagation()}>
+                    <Checkbox size="small" checked={picked.has(m.id)} onChange={() => togglePick(m)} slotProps={{ input: { "aria-label": `Select ${m.name}` } }} />
+                  </TableCell>
                   <TableCell>
                     <Typography variant="subtitle2">{m.name}</Typography>
                     <CodeChip code={m.code} emptyLabel="no code" />
@@ -164,7 +215,7 @@ export default function MachinesSetup({ onChanged }: { onChanged: () => void }) 
                 </TableRow>
               ))}
               {data && data.items.length === 0 && (
-                <TableRow><TableCell colSpan={8}><Typography color="text.secondary" sx={{ p: 2, textAlign: "center" }}>No machines match these filters.</Typography></TableCell></TableRow>
+                <TableRow><TableCell colSpan={9}><Typography color="text.secondary" sx={{ p: 2, textAlign: "center" }}>No machines match these filters.</Typography></TableCell></TableRow>
               )}
             </TableBody>
           </Table>
@@ -177,9 +228,33 @@ export default function MachinesSetup({ onChanged }: { onChanged: () => void }) 
         <MenuItem onClick={() => { navigate(`/setup/machines/${menu!.machine.id}`); setMenu(null); }}>Open parts</MenuItem>
         <MenuItem onClick={() => { setEditing(menu!.machine); setMenu(null); }}>Edit machine</MenuItem>
         <MenuItem onClick={() => { void toggleActive(menu!.machine); setMenu(null); }}>{menu?.machine.isActive ? "Deactivate" : "Activate"}</MenuItem>
+        <MenuItem sx={{ color: "error.main" }} onClick={() => { setConfirmDelete([menu!.machine]); setMenu(null); }}>Delete machine</MenuItem>
       </Menu>
       <MachineDialog open={creating || !!editing} machine={editing} onClose={() => { setCreating(false); setEditing(null); }}
         onSaved={(m) => { const wasNew = creating; setCreating(false); setEditing(null); refresh(); if (wasNew) navigate(`/setup/machines/${m.id}`); }} />
+      <Dialog open={!!confirmDelete} onClose={() => !deleting && setConfirmDelete(null)} maxWidth="sm" fullWidth>
+        <DialogTitle>Delete {confirmDelete?.length === 1 ? confirmDelete[0].name : `${confirmDelete?.length} machines`}?</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" sx={{ mb: 1.5 }}>
+            This removes the machine{confirmDelete && confirmDelete.length > 1 ? "s" : ""} with all {confirmDelete && confirmDelete.length > 1 ? "their" : "its"} parts
+            ({confirmDelete?.reduce((n, m) => n + m.partCount, 0)} in total) and their limits. It can't be undone; download a backup first if you may need them.
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+            A machine that already has samples is not deleted, so no results are lost. You can switch it off instead.
+          </Typography>
+          {confirmDelete && confirmDelete.length > 1 && (
+            <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: "wrap" }}>
+              {confirmDelete.map((m) => <Chip key={m.id} size="small" label={m.name} />)}
+            </Stack>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirmDelete(null)} disabled={deleting}>Cancel</Button>
+          <Button color="error" variant="contained" disabled={deleting} onClick={() => deleteMachines(confirmDelete!)}>
+            {deleting ? "Deleting…" : `Delete ${confirmDelete?.length === 1 ? "machine" : `${confirmDelete?.length} machines`}`}
+          </Button>
+        </DialogActions>
+      </Dialog>
       <ImportPartsDialog open={importing} onClose={() => setImporting(false)} onImported={refresh} />
     </Box>
   );

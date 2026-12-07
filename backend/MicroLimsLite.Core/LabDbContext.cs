@@ -37,5 +37,6 @@ public class LabDbContext(DbContextOptions<LabDbContext> options) : DbContext(op
         b.Entity<Sample>().HasOne(s => s.Location).WithMany().HasForeignKey(s => s.LocationId);
         b.Entity<TestResult>().HasOne(r => r.Location).WithMany().HasForeignKey(r => r.LocationId);
         b.Entity<LocationGroup>().HasIndex(g => new { g.Category, g.Name }).IsUnique();
+        b.Entity<LocationGroup>().HasOne<LocationGroup>().WithMany().HasForeignKey(g => g.DepartmentId).OnDelete(DeleteBehavior.SetNull);
     }
 }

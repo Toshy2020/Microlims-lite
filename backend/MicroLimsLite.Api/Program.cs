@@ -53,6 +53,7 @@ builder.Services.AddRateLimiter(o =>
 
 builder.Services.AddDbContext<LabDbContext>(o => o.UseSqlite(connectionString, s => s.MigrationsAssembly("MicroLimsLite.Api")));
 builder.Services.AddScoped<ResultService>();
+builder.Services.AddMemoryCache();
 builder.Services.AddHostedService<DailyBackupService>();
 builder.Services.ConfigureHttpJsonOptions(o =>
 {
@@ -104,6 +105,7 @@ app.MapGet("/api/health", (LabDbContext db) => db.Database.CanConnect() ? Result
 app.MapAuthEndpoints();
 app.MapMasterDataEndpoints();
 app.MapResultEndpoints();
+app.MapMachineEndpoints();
 app.MapReportEndpoints();
 app.MapFallbackToFile("index.html");
 

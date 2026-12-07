@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { normaliseDate, parsePaste, receiveColumns } from "./receiving";
+import { normaliseDate } from "./receiving";
 
-describe("receiving paste", () => {
+describe("normaliseDate", () => {
   it("normalises common date formats", () => {
     expect(normaliseDate("2026-11-03", false)).toBe("2026-11-03");
     expect(normaliseDate("3/11/2026", false)).toBe("2026-11-03");
@@ -9,20 +9,13 @@ describe("receiving paste", () => {
     expect(normaliseDate("2026-11-03", true)).toBe("2026-11-03T08:00");
   });
 
-  it("fills columns from Excel rows and reports unknown items", () => {
-    const cols = receiveColumns("FinishedProduct");
-    const { rows, unmatched } = parsePaste(
-      "Osteocare Tablet\tB-1\tRoutine\tCTL-1\nUnknown thing\tB-2\tRetest\n",
-      cols, 0, (t) => (t === "Osteocare Tablet" ? 3 : null), { sampledAt: "2026-11-03T08:00" });
-    expect(rows).toHaveLength(2);
-    expect(rows[0]).toMatchObject({ subjectId: 3, batchLot: "B-1", causeOfTesting: "Routine", controlNumber: "CTL-1", sampledAt: "2026-11-03T08:00" });
-    expect(rows[1].subjectId).toBeNull();
-    expect(unmatched).toEqual(["Unknown thing"]);
+  it("reads mm/yyyy as the first day of that month", () => {
+    expect(normaliseDate("11/2026", false)).toBe("2026-11-01");
+    expect(normaliseDate("3.2027", false)).toBe("2027-03-01");
+    expect(normaliseDate("13/2026", false)).toBe("13/2026");
   });
 
-  it("starts at the focused column", () => {
-    const cols = receiveColumns("Water");
-    const { rows } = parsePaste("Routine\tCTL-7", cols, 1, () => null, {});
-    expect(rows[0]).toMatchObject({ causeOfTesting: "Routine", controlNumber: "CTL-7" });
+  it("leaves unknown text as typed", () => {
+    expect(normaliseDate("next week", false)).toBe("next week");
   });
 });

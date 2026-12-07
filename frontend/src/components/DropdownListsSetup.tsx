@@ -12,7 +12,7 @@ import { LOOKUP_LISTS } from "../lib/format";
 
 /**
  * Supervisor-managed dropdown lists (after the MicroLIMS "Receiving Configuration" page:
- * Samplers / Cause of Testing / Production Stages, plus Cleaning Techniques and Units).
+ * Samplers / Cause of Testing / Production Stages, plus Cleaning Techniques, Sampling methods and Units).
  * Samples keep the text they were received with, so renaming or deleting never changes existing samples.
  */
 export default function DropdownListsSetup() {

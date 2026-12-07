@@ -59,7 +59,7 @@ public static class ResultEndpoints
             LimitConfig? Cfg(TestResult r) => r.ReviewState == ReviewState.Pending && r.LimitConfigId is { } c ? cfgs.GetValueOrDefault(c) : null;
             return new
             {
-                s.Id, s.SampleNo, s.Category, s.Item, s.Location, s.BatchLot, s.Supplier, s.SamplingPosition, s.SampleType,
+                s.Id, s.SampleNo, s.Category, s.Item, s.Location, s.BatchLot, s.Supplier, s.SamplingPosition, s.SamplingMethod, s.SampleType,
                 s.SampledAt, s.CleaningDate, s.Comments, receivedBy = s.CreatedBy, receivedAt = s.CreatedAt, s.Status,
                 s.ControlNumber, s.CauseOfTesting, s.ProductionStage, s.SampledBy, s.Quantity, s.MfgDate, s.ExpDate,
                 s.PreviousProduct, s.PreviousBatch, s.CleaningTechniques, s.VoidReason,
@@ -86,6 +86,11 @@ public static class ResultEndpoints
             var s = svc.Prepare(id, input, p.Current());
             return Results.Ok(new { s.Id, s.SampleNo, s.Status, tests = s.Results.Count });
         });
+
+        api.MapGet("/samples/{id:int}/matrix", (int id, LabDbContext db) => MatrixQueries.Build(db, id));
+
+        api.MapPost("/samples/{id:int}/add-locations", (int id, AddLocationsInput input, ResultService svc, ClaimsPrincipal p) =>
+            svc.AddLocations(id, input, p.Current()));
 
         api.MapPut("/samples/{id:int}", (int id, SampleDetailsUpdate u, ResultService svc, ClaimsPrincipal p) =>
         {

@@ -19,8 +19,10 @@ export const emptyPreparation = (): Preparation => ({ limitConfigIds: [], storag
  * Preparation checklist (MicroLIMS EM / Water / After Cleaning "prepare" screens): tick the rooms, sampling points
  * or machine parts this sample covers. Ticking a location takes all its configured tests; single tests can be unticked.
  */
-export function PrepareChecklist({ groupId, category, value, onChange }: {
+export function PrepareChecklist({ groupId, category, value, onChange, hideStorage }: {
   groupId: number; category: Category; value: Preparation; onChange: (v: Preparation) => void;
+  /** Water storage was recorded when the sample was prepared; do not ask again (adding locations to a run). */
+  hideStorage?: boolean;
 }) {
   const [data, setData] = useState<Checklist | null>(null);
   const [error, setError] = useState("");
@@ -39,7 +41,7 @@ export function PrepareChecklist({ groupId, category, value, onChange }: {
 
   return (
     <Box>
-      {category === "Water" && (
+      {category === "Water" && !hideStorage && (
         <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ mb: 2 }}>
           <TextField select required label="Storage condition" value={value.storageCondition} sx={{ minWidth: 220 }}
             onChange={(e) => onChange({ ...value, storageCondition: e.target.value })}>
@@ -67,7 +69,7 @@ export function PrepareChecklist({ groupId, category, value, onChange }: {
           return (
             <Grid key={l.id} size={{ xs: 12, sm: 6, md: 4 }}>
               <Paper sx={{ p: 1.5, height: "100%", borderColor: n ? "primary.main" : undefined, bgcolor: n ? "rgba(92,20,119,.03)" : undefined }}>
-                <Stack direction="row" sx={{ alignItems: "flex-start" }}>
+                <Stack component="label" direction="row" sx={{ alignItems: "flex-start", cursor: ids.length ? "pointer" : "default" }}>
                   <Checkbox sx={{ p: 0.5, mr: 0.5 }} disabled={ids.length === 0} checked={ids.length > 0 && n === ids.length} indeterminate={n > 0 && n < ids.length}
                     onChange={(e) => { const next = new Set(chosen); ids.forEach((id) => (e.target.checked ? next.add(id) : next.delete(id))); set(next); }} />
                   <Box sx={{ minWidth: 0 }}>
@@ -100,20 +102,20 @@ export function PrepareChecklist({ groupId, category, value, onChange }: {
 }
 
 /** Dialog around the checklist: used when receiving (per row) and to prepare a received sample later. */
-export function PrepareDialog({ open, title, groupId, category, initial, saveLabel, onClose, onSave, error }: {
+export function PrepareDialog({ open, title, groupId, category, initial, saveLabel, onClose, onSave, error, hideStorage }: {
   open: boolean; title: string; groupId: number; category: Category; initial?: Preparation; saveLabel: string;
-  onClose: () => void; onSave: (p: Preparation) => void; error?: string;
+  onClose: () => void; onSave: (p: Preparation) => void; error?: string; hideStorage?: boolean;
 }) {
   const [value, setValue] = useState<Preparation>(initial ?? emptyPreparation());
   useEffect(() => { if (open) setValue(initial ?? emptyPreparation()); }, [open, initial]);
-  const waterIncomplete = category === "Water" && value.limitConfigIds.length > 0 &&
+  const waterIncomplete = category === "Water" && !hideStorage && value.limitConfigIds.length > 0 &&
     (!value.storageCondition || (value.storageCondition === "Refrigerator" && value.storageHours === ""));
   return (
     <Dialog open={open} onClose={onClose} maxWidth="lg" fullWidth>
       <DialogTitle>{title}</DialogTitle>
       <DialogContent dividers>
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
-        <PrepareChecklist groupId={groupId} category={category} value={value} onChange={setValue} />
+        <PrepareChecklist groupId={groupId} category={category} value={value} onChange={setValue} hideStorage={hideStorage} />
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Cancel</Button>

@@ -118,6 +118,10 @@ namespace MicroLimsLite.Api.Migrations
                     b.Property<int>("Category")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -171,6 +175,13 @@ namespace MicroLimsLite.Api.Migrations
                     b.Property<int>("Category")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("DepartmentId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Grade")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -183,6 +194,8 @@ namespace MicroLimsLite.Api.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("DepartmentId");
 
                     b.HasIndex("Category", "Name")
                         .IsUnique();
@@ -369,6 +382,10 @@ namespace MicroLimsLite.Api.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<string>("SampledBy")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SamplingMethod")
                         .IsRequired()
                         .HasColumnType("TEXT");
 
@@ -661,6 +678,14 @@ namespace MicroLimsLite.Api.Migrations
                         .HasForeignKey("GroupId");
 
                     b.Navigation("GroupRef");
+                });
+
+            modelBuilder.Entity("MicroLimsLite.Core.LocationGroup", b =>
+                {
+                    b.HasOne("MicroLimsLite.Core.LocationGroup", null)
+                        .WithMany()
+                        .HasForeignKey("DepartmentId")
+                        .OnDelete(DeleteBehavior.SetNull);
                 });
 
             modelBuilder.Entity("MicroLimsLite.Core.ResultHistory", b =>

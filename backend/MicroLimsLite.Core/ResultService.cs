@@ -27,12 +27,18 @@ public record ReceiveRow(
     int? GroupId = null,
     List<int>? LimitConfigIds = null,
     string? StorageCondition = null,
-    int? StorageHours = null);
+    int? StorageHours = null,
+    string? SamplingMethod = null);
 
 /// <summary>The preparation checklist: which location configurations (location × test) the sample covers.</summary>
 public record PrepareInput(List<int> LimitConfigIds, string? StorageCondition = null, int? StorageHours = null);
 
 public record ReceiveInput(SampleCategory Category, List<ReceiveRow> Rows);
+
+/// <summary>Configurations (location × test) to add to an already prepared monitoring sample.</summary>
+public record AddLocationsInput(List<int> LimitConfigIds);
+
+public record AddLocationsResult(int Added, int AlreadyPresent, int Tests, int Entered, SampleStatus Status);
 
 public record ResultEntry(int ResultId, string? RawValue, DateTime? TestDate = null, DateTime? ReadDate = null, string? OrganismText = null,
     List<decimal>? Readings = null)
@@ -60,7 +66,8 @@ public record SampleDetailsUpdate(
     string? PreviousBatch = null,
     string? CleaningTechniques = null,
     string? Comments = null,
-    string? Reason = null);
+    string? Reason = null,
+    string? SamplingMethod = null);
 
 public record ApplicableTest(int TestDefId, string Code, string Name, ResultKind Kind, string Unit, string SampleType, string Alert, string Action, string Spec);
 
@@ -107,6 +114,7 @@ public class ResultService(LabDbContext db)
                 sample.Supplier = T(row.Supplier);
                 sample.SamplingPosition = T(row.SamplingPosition);
                 sample.SampleType = T(row.SampleType);
+                sample.SamplingMethod = T(row.SamplingMethod);
                 sample.CleaningDate = row.CleaningDate;
                 sample.PreviousProduct = T(row.PreviousProduct);
                 sample.PreviousBatch = T(row.PreviousBatch);
@@ -210,15 +218,7 @@ public class ResultService(LabDbContext db)
     {
         var ids = configIds.Distinct().ToList();
         if (ids.Count == 0) throw new ValidationException("Choose at least one location.");
-        var configs = db.Limits.Include(l => l.TestDef).Include(l => l.Location)
-            .Where(l => ids.Contains(l.Id)).ToList();
-        if (configs.Count != ids.Count) throw new ValidationException("One of the chosen locations no longer exists.");
-        var inactive = configs.Where(c => !c.IsActive || c.Location is not { IsActive: true } || !c.TestDef!.IsActive).ToList();
-        if (inactive.Count > 0)
-            throw new ValidationException($"Inactive and cannot be prepared: {string.Join(", ", inactive.Select(c => c.Location?.Name ?? c.TestDef!.Code).Distinct())}.");
-        var wrong = configs.Where(c => c.Location!.GroupId != sample.GroupId).ToList();
-        if (wrong.Count > 0)
-            throw new ValidationException($"Not part of {sample.GroupRef?.Name}: {string.Join(", ", wrong.Select(c => c.Location!.Name).Distinct())}.");
+        var configs = ValidatedConfigs(sample, ids);
         PrepareChecks(sample, storageCondition, storageHours);
 
         foreach (var c in configs.OrderBy(c => c.TestDef!.Kind).ThenBy(c => c.TestDef!.Code).ThenBy(c => c.Location!.Name))
@@ -231,6 +231,53 @@ public class ResultService(LabDbContext db)
             Details = $"{configs.Select(c => c.LocationId).Distinct().Count()} location(s), {configs.Count} test(s)"
                       + (sample.StorageCondition.Length > 0 ? $"; storage {sample.StorageCondition}{(sample.StorageHours is { } h ? $" {h} h" : "")}" : ""),
         });
+    }
+
+    /// <summary>
+    /// Adds Pending results to a prepared monitoring sample for locations that were also sampled in the run.
+    /// Same validation as preparation; configurations already in the sample are skipped.
+    /// </summary>
+    public AddLocationsResult AddLocations(int sampleId, AddLocationsInput input, CurrentUser user)
+    {
+        var sample = db.Samples.Include(s => s.GroupRef).Include(s => s.Results).Include(s => s.Events).FirstOrDefault(s => s.Id == sampleId)
+                     ?? throw new NotFoundException("Sample not found.");
+        if (sample.Status == SampleStatus.Void) throw new ValidationException("The sample is void.");
+        if (Categories.UsesItem(sample.Category)) throw new ValidationException("Locations can only be added to water, EM and after-cleaning samples.");
+        if (!sample.Prepared) throw new ValidationException("Prepare the sample first.");
+        var ids = (input.LimitConfigIds ?? []).Distinct().ToList();
+        if (ids.Count == 0) throw new ValidationException("Choose at least one location.");
+        var configs = ValidatedConfigs(sample, ids);
+
+        var present = sample.Results.Where(r => r.LimitConfigId != null).Select(r => r.LimitConfigId!.Value).ToHashSet();
+        var fresh = configs.Where(c => !present.Contains(c.Id)).ToList();
+        if (fresh.Count > 0)
+        {
+            foreach (var c in fresh.OrderBy(c => c.TestDef!.Kind).ThenBy(c => c.TestDef!.Code).ThenBy(c => c.Location!.Name))
+                sample.Results.Add(NewPending(sample, c.TestDef!, c.Location, c.Id, c.SampleType));
+            sample.Status = ComputeStatus(sample.Status, sample.Prepared, sample.Results.Select(r => r.ReviewState).ToList());
+            sample.Events.Add(new SampleEvent
+            {
+                At = DateTime.Now, By = user.Username, Action = "Locations added",
+                Details = $"{fresh.Select(c => c.LocationId).Distinct().Count()} location(s), {fresh.Count} test(s): {string.Join(", ", fresh.Select(c => c.Location!.Name).Distinct())}",
+            });
+            db.SaveChanges();
+        }
+        return new AddLocationsResult(fresh.Count, configs.Count - fresh.Count, sample.Results.Count,
+            sample.Results.Count(r => r.ReviewState != ReviewState.Pending), sample.Status);
+    }
+
+    private List<LimitConfig> ValidatedConfigs(Sample sample, List<int> ids)
+    {
+        var configs = db.Limits.Include(l => l.TestDef).Include(l => l.Location)
+            .Where(l => ids.Contains(l.Id)).ToList();
+        if (configs.Count != ids.Count) throw new ValidationException("One of the chosen locations no longer exists.");
+        var inactive = configs.Where(c => !c.IsActive || c.Location is not { IsActive: true } || !c.TestDef!.IsActive).ToList();
+        if (inactive.Count > 0)
+            throw new ValidationException($"Inactive and cannot be prepared: {string.Join(", ", inactive.Select(c => c.Location?.Name ?? c.TestDef!.Code).Distinct())}.");
+        var wrong = configs.Where(c => c.Location!.GroupId != sample.GroupId).ToList();
+        if (wrong.Count > 0)
+            throw new ValidationException($"Not part of {sample.GroupRef?.Name}: {string.Join(", ", wrong.Select(c => c.Location!.Name).Distinct())}.");
+        return configs;
     }
 
     /// <summary>Water samples record how they were stored before testing (MicroLIMS water preparation).</summary>
@@ -419,6 +466,7 @@ public class ResultService(LabDbContext db)
         Set("Exp date", s.ExpDate, u.ExpDate, v => s.ExpDate = v);
         Set("Supplier", s.Supplier, T(u.Supplier), v => s.Supplier = v);
         Set("Position", s.SamplingPosition, T(u.SamplingPosition), v => s.SamplingPosition = v);
+        Set("Sampling method", s.SamplingMethod, T(u.SamplingMethod), v => s.SamplingMethod = v);
         Set("Sample type", s.SampleType, T(u.SampleType), v => s.SampleType = v);
         Set("Cleaning date", s.CleaningDate, u.CleaningDate, v => s.CleaningDate = v);
         Set("Previous product", s.PreviousProduct, T(u.PreviousProduct), v => s.PreviousProduct = v);

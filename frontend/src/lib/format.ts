@@ -38,6 +38,7 @@ export const LOOKUP_LISTS: { key: string; label: string; usedFor: string }[] = [
   { key: "Sampler", label: "Samplers", usedFor: "Suggested in the “Sampled by” column when receiving." },
   { key: "ProductionStage", label: "Production stages", usedFor: "Finished product, raw and packaging material samples." },
   { key: "CleaningTechnique", label: "Cleaning techniques", usedFor: "After-cleaning samples." },
+  { key: "SamplingMethod", label: "Sampling methods", usedFor: "Water samples." },
   { key: "Unit", label: "Units", usedFor: "Suggested for test and limit units." },
 ];
 

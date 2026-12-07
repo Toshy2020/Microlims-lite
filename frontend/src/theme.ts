@@ -10,7 +10,7 @@ export const theme = createTheme({
   },
   shape: { borderRadius: 8 },
   typography: {
-    fontFamily: "'Inter', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif",
+    fontFamily: "'Inter Variable', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif",
     h5: { fontSize: "1.375rem", fontWeight: 700, lineHeight: 1.28, letterSpacing: "-0.015em" },
     h6: { fontSize: "1.0625rem", fontWeight: 600, lineHeight: 1.35, letterSpacing: "-0.01em" },
     subtitle1: { fontSize: "0.9375rem", fontWeight: 600 },

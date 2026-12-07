@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCells, buildColumns, cellKey, columnKey, fillDownValue, fitToPoints, limitsText, nextCellDown, previewCell, shortcutValue } from "./matrix";
+import { buildCells, buildColumns, cellKey, columnKey, cyclePresence, fillDownValue, fitToPoints, limitsText, nextCellDown, previewCell, shortcutValue, zeroPlate } from "./matrix";
 import type { MatrixResult } from "./types";
 
 const res = (o: Partial<MatrixResult>): MatrixResult => ({
@@ -97,5 +97,19 @@ describe("fill down and shortcuts", () => {
     expect(shortcutValue("x", "PresenceAbsence")).toBeNull();
     expect(shortcutValue("<", "Count")).toBe("<1");
     expect(shortcutValue("a", "Count")).toBeNull();
+    expect(shortcutValue("<", "Count", 1)).toBe("<1");
+  });
+
+  it("'<' in a multi-box cell is not a raw <1 but a 0 in the focused box", () => {
+    expect(shortcutValue("<", "Count", 3)).toBeNull();
+    expect(zeroPlate("", 3, 0)).toBe("0,,");
+    expect(zeroPlate("12,,8", 3, 1)).toBe("12,0,8");
+    expect(zeroPlate("<1", 2, 1)).toBe(",0");
+  });
+
+  it("cycles presence/absence on click", () => {
+    expect(cyclePresence("")).toBe("Absent");
+    expect(cyclePresence("Absent")).toBe("Detected");
+    expect(cyclePresence("Detected")).toBe("");
   });
 });

@@ -83,7 +83,7 @@ export function fillDownValue(column: (string | undefined)[], row: number): stri
 }
 
 /** Key shortcuts inside a cell. Returns the new value, or null when the key is not a shortcut for that kind of cell. */
-export function shortcutValue(key: string, kind: MatrixResult["kind"]): string | null {
+export function shortcutValue(key: string, kind: MatrixResult["kind"], points?: number | null): string | null {
   if (kind === "PresenceAbsence") {
     const k = key.toLowerCase();
     if (k === "a") return "Absent";
@@ -91,5 +91,17 @@ export function shortcutValue(key: string, kind: MatrixResult["kind"]): string |
     if (key === "Backspace" || key === "Delete") return "";
     return null;
   }
-  return key === "<" ? "<1" : null;
+  // With several sampling boxes "<" means "no growth on this plate" (see zeroPlate), never a raw "<1".
+  return key === "<" && !(points && points > 1) ? "<1" : null;
 }
+
+/** "<" in a sampling-location box: that plate had no growth, so put 0 in box `index`. */
+export function zeroPlate(value: string, points: number, index: number): string {
+  const parts = Array.from({ length: points }, (_, i) => value.split(",")[i] ?? "");
+  if (value.trim().startsWith("<")) parts.fill("");
+  parts[index] = "0";
+  return parts.join(",");
+}
+
+/** The next presence/absence state when the chip is clicked: empty → Absent → Detected → empty. */
+export const cyclePresence = (v: string) => (v === "" ? "Absent" : v === "Absent" ? "Detected" : "");

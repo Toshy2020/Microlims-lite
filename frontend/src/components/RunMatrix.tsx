@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Alert, Box, Button, Chip, LinearProgress, ListItemButton, Menu, MenuItem, Paper, Stack, Table, TableBody, TableCell, TableHead, TableRow,
-  TextField, ToggleButton, ToggleButtonGroup, Typography,
+  TextField, Typography,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import ArrowDropDownIcon from "@mui/icons-material/ArrowDropDown";
@@ -12,7 +12,7 @@ import { exportPdf } from "../lib/exportPdf";
 import { fmtDate, isoDate, sampleTypeLabel, statusInfo } from "../lib/format";
 import { hasValue } from "../lib/readings";
 import {
-  buildCells, buildColumns, cellKey, filledPoints, fillDownValue, fitToPoints, hasLimits, limitsText, nextCellDown, previewCell, shortcutValue,
+  buildCells, buildColumns, cellKey, cyclePresence, filledPoints, fillDownValue, fitToPoints, hasLimits, limitsText, nextCellDown, previewCell, shortcutValue, zeroPlate,
 } from "../lib/matrix";
 import type { AddLocationsResult, MatrixResult, MatrixRun, Page, SampleFilter, SampleRow } from "../lib/types";
 import { useAuth } from "../auth";
@@ -38,6 +38,12 @@ export default function RunEntry({ filter, reloadKey, onSaved }: {
   const [runs, setRuns] = useState<SampleRow[] | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const [error, setError] = useState("");
+  const typedRef = useRef(0);
+  const select = (id: number) => {
+    if (id === selected) return;
+    if (typedRef.current > 0 && !window.confirm(`Discard ${typedRef.current} typed result${typedRef.current === 1 ? "" : "s"}?`)) return;
+    setSelected(id);
+  };
 
   useEffect(() => {
     api.post<{ page: Page<SampleRow> }>("/api/samples/register", { filter: { ...filter, status: undefined, openOnly: true }, page: 1, pageSize: 200 })
@@ -53,7 +59,7 @@ export default function RunEntry({ filter, reloadKey, onSaved }: {
 
   return (
     <Box sx={{ display: "flex", gap: 2, alignItems: "flex-start", flexDirection: { xs: "column", md: "row" } }}>
-      <Paper sx={{ width: { xs: "100%", md: 300 }, flexShrink: 0, overflow: "hidden" }}>
+      <Paper sx={{ width: { xs: "100%", md: 260 }, flexShrink: 0, overflow: "hidden" }}>
         <Box sx={{ px: 2, py: 1.5, borderBottom: 1, borderColor: "divider" }}>
           <Typography variant="subtitle2">Open runs</Typography>
           <Typography variant="caption" color="text.secondary">{runs ? `${runs.length} prepared with results to enter` : "Loading…"}</Typography>
@@ -65,7 +71,7 @@ export default function RunEntry({ filter, reloadKey, onSaved }: {
           </Typography>
         )}
         {runs?.map((r) => (
-          <ListItemButton key={r.id} selected={r.id === selected} onClick={() => setSelected(r.id)} sx={{ display: "block", borderBottom: 1, borderColor: "divider", py: 1.25 }}>
+          <ListItemButton key={r.id} selected={r.id === selected} onClick={() => select(r.id)} sx={{ display: "block", borderBottom: 1, borderColor: "divider", py: 1.25 }}>
             <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "baseline" }}>
               <Typography variant="body2" sx={{ fontWeight: 700 }}>{r.subject}</Typography>
               <Typography variant="caption" color="text.secondary">{r.sampleNo}</Typography>
@@ -81,15 +87,15 @@ export default function RunEntry({ filter, reloadKey, onSaved }: {
       <Box sx={{ flex: 1, minWidth: 0, width: "100%" }}>
         {selected == null
           ? <Paper sx={{ p: 4, textAlign: "center", color: "text.secondary" }}>Select a run to enter its results.</Paper>
-          : <RunMatrix key={selected} sampleId={selected} onChanged={onSaved} />}
+          : <RunMatrix key={selected} sampleId={selected} typedRef={typedRef} onChanged={onSaved} />}
       </Box>
     </Box>
   );
 }
 
-const cellSx = { minWidth: 150, verticalAlign: "top", py: 1, px: 1 };
+const cellSx = { minWidth: 128, verticalAlign: "top", py: 1, px: 1 };
 
-function RunMatrix({ sampleId, onChanged }: { sampleId: number; onChanged: (savedCount: number) => void }) {
+function RunMatrix({ sampleId, onChanged, typedRef }: { sampleId: number; onChanged: (savedCount: number) => void; typedRef: { current: number } }) {
   const { me } = useAuth();
   const navigate = useNavigate();
   const [run, setRun] = useState<MatrixRun | null>(null);
@@ -105,6 +111,10 @@ function RunMatrix({ sampleId, onChanged }: { sampleId: number; onChanged: (save
 
   const load = useCallback(() => api.get<MatrixRun>(`/api/samples/${sampleId}/matrix`).then((r) => { setRun(r); setError(""); }).catch((e) => setError(e.message)), [sampleId]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    typedRef.current = Object.values(values).filter(hasValue).length;
+    return () => { typedRef.current = 0; };
+  }, [values, typedRef]);
 
   const columns = useMemo(() => buildColumns(run?.results ?? []), [run]);
   const cells = useMemo(() => buildCells(run?.results ?? []), [run]);
@@ -141,7 +151,15 @@ function RunMatrix({ sampleId, onChanged }: { sampleId: number; onChanged: (save
   const onCellKey = (e: React.KeyboardEvent, row: number, col: number, r: MatrixResult) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") { e.preventDefault(); fillDown(row, col); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const v = shortcutValue(e.key, r.kind);
+    if (e.key === "<" && r.kind === "Count" && r.samplingPoints && r.samplingPoints > 1) {
+      e.preventDefault();
+      const boxes = [...(e.currentTarget as HTMLElement).querySelectorAll("input")];
+      const i = Math.max(0, boxes.indexOf(e.target as HTMLInputElement));
+      setValue(r.id, zeroPlate(values[r.id] ?? "", r.samplingPoints, i));
+      if (i < boxes.length - 1) boxes[i + 1].focus();
+      return;
+    }
+    const v = shortcutValue(e.key, r.kind, r.samplingPoints);
     if (v !== null) { e.preventDefault(); setValue(r.id, v); return; }
     if (r.kind === "PresenceAbsence" && e.key === "Enter") { e.preventDefault(); moveDown(row, col); }
   };
@@ -218,27 +236,29 @@ function RunMatrix({ sampleId, onChanged }: { sampleId: number; onChanged: (save
   return (
     <Paper>
       <Box sx={{ p: 2, borderBottom: 1, borderColor: "divider" }}>
-        <Stack direction={{ xs: "column", md: "row" }} spacing={2} sx={{ alignItems: { md: "center" } }}>
-          <Box sx={{ flex: 1, minWidth: 0 }}>
+        <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: "wrap", alignItems: "center" }}>
+          <Box sx={{ flex: "1 1 260px", minWidth: 0 }}>
             <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-              <Typography variant="h6">{title}</Typography>
+              <Typography variant="h6" sx={{ whiteSpace: "nowrap" }}>{title}</Typography>
               <Chip size="small" label={run.sample.sampleNo} />
             </Stack>
             <Typography variant="body2" color="text.secondary">
               Sampled {fmtDate(run.sample.sampledAt)} · {count(locations.length, NOUN[category] ?? ["location", "locations"])} · {total} result{total === 1 ? "" : "s"}
             </Typography>
           </Box>
-          <Box sx={{ minWidth: 200 }}>
-            <Typography variant="caption" color="text.secondary">{done} of {total} typed</Typography>
-            <LinearProgress variant="determinate" value={total ? (100 * done) / total : 0} />
-          </Box>
-          <TextField type="date" size="small" label="Test date" value={testDate} onChange={(e) => setTestDate(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
-          <Button endIcon={<ArrowDropDownIcon />} onClick={(e) => setBulkEl(e.currentTarget)}>Bulk fill</Button>
-          <Menu anchorEl={bulkEl} open={!!bulkEl} onClose={() => setBulkEl(null)}>
-            <MenuItem disabled={!canAbsent} onClick={() => bulk("absent")}>Set empty presence/absence to Absent</MenuItem>
-            {category !== "Water" && <MenuItem disabled={!canLt1} onClick={() => bulk("lt1")}>Fill empty counts with &lt;1</MenuItem>}
-          </Menu>
-          <Button startIcon={<PictureAsPdfIcon />} onClick={report} disabled={saved === 0}>Run report</Button>
+          <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: "wrap", alignItems: "center" }}>
+            <Box sx={{ minWidth: 150 }}>
+              <Typography variant="caption" color="text.secondary">{done} of {total} typed</Typography>
+              <LinearProgress variant="determinate" value={total ? (100 * done) / total : 0} />
+            </Box>
+            <TextField type="date" size="small" label="Test date" value={testDate} onChange={(e) => setTestDate(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
+            <Button endIcon={<ArrowDropDownIcon />} onClick={(e) => setBulkEl(e.currentTarget)}>Bulk fill</Button>
+            <Menu anchorEl={bulkEl} open={!!bulkEl} onClose={() => setBulkEl(null)}>
+              <MenuItem disabled={!canAbsent} onClick={() => bulk("absent")}>Set empty presence/absence to Absent</MenuItem>
+              {category !== "Water" && <MenuItem disabled={!canLt1} onClick={() => bulk("lt1")}>Fill empty counts with &lt;1</MenuItem>}
+            </Menu>
+            <Button startIcon={<PictureAsPdfIcon />} onClick={report} disabled={saved === 0}>Run report</Button>
+          </Stack>
         </Stack>
       </Box>
 
@@ -272,7 +292,7 @@ function RunMatrix({ sampleId, onChanged }: { sampleId: number; onChanged: (save
               <TableRow key={loc.id} hover>
                 <TableCell sx={{ position: "sticky", left: 0, bgcolor: "background.paper", zIndex: 1, verticalAlign: "top" }}>
                   <Typography variant="body2" sx={{ fontWeight: 700 }}>{loc.name}{loc.kind === "LAF" ? " (LAF)" : ""}</Typography>
-                  <Typography variant="caption" color="text.secondary">{[loc.description, loc.grade && `Grade ${loc.grade}`].filter(Boolean).join(" · ") || " "}</Typography>
+                  <Typography variant="caption" color="text.secondary">{[loc.description !== loc.name && loc.description, loc.grade && `Grade ${loc.grade}`].filter(Boolean).join(" · ") || " "}</Typography>
                 </TableCell>
                 {columns.map((c, col) => {
                   const r = cells.get(cellKey(loc.id, c.key));
@@ -294,13 +314,16 @@ function RunMatrix({ sampleId, onChanged }: { sampleId: number; onChanged: (save
                     <TableCell key={c.key} sx={{ ...cellSx, bgcolor: info?.bg, outline: info ? `1px solid ${info.color}` : undefined, outlineOffset: -1 }}
                       onKeyDown={(e) => onCellKey(e, row, col, r)}>
                       {r.kind === "PresenceAbsence" ? (
-                        <Box ref={setRef(row, col)} tabIndex={0} role="group" aria-label={`${loc.name} ${c.testCode}`}
-                          sx={{ display: "inline-block", borderRadius: 1, "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main" } }}>
-                          <ToggleButtonGroup exclusive size="small" value={value || null} onChange={(_, v) => setValue(r.id, v ?? "")}>
-                            <ToggleButton value="Absent" tabIndex={-1} sx={{ px: 1, py: 0.25, textTransform: "none" }}>Absent</ToggleButton>
-                            <ToggleButton value="Detected" tabIndex={-1} sx={{ px: 1, py: 0.25, textTransform: "none" }}>Detected</ToggleButton>
-                          </ToggleButtonGroup>
-                          {!value && <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>type A / P</Typography>}
+                        <Box component="button" type="button" ref={setRef(row, col)} aria-label={`${loc.name} ${c.testCode}: ${value || "empty"}`}
+                          onClick={() => setValue(r.id, cyclePresence(value))}
+                          sx={{
+                            font: "inherit", fontSize: 12, fontWeight: 700, cursor: "pointer", px: 1.25, py: 0.4, borderRadius: 4, minWidth: 84,
+                            border: "1px", borderStyle: value ? "solid" : "dashed", borderColor: value === "Absent" ? "#166534" : value ? "#991b1b" : "text.disabled",
+                            bgcolor: value === "Absent" ? "#dcfce7" : value ? "#fee2e2" : "transparent",
+                            color: value === "Absent" ? "#166534" : value ? "#991b1b" : "text.secondary",
+                            "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main" },
+                          }}>
+                          {value || "type A / P"}
                         </Box>
                       ) : (
                         <Box sx={{ "& .MuiTextField-root": { width: "100%", minWidth: 120 }, "& .MuiInputBase-input": { py: 0.75, fontSize: 13 } }}>
@@ -309,9 +332,11 @@ function RunMatrix({ sampleId, onChanged }: { sampleId: number; onChanged: (save
                         </Box>
                       )}
                       <Stack direction="row" spacing={0.75} sx={{ alignItems: "center", mt: 0.25 }}>
-                        <Typography variant="caption" color={info ? undefined : "text.secondary"} sx={{ color: info?.color, fontWeight: info ? 700 : undefined }}>
-                          {info ? `${info.label} · ` : ""}{limitsText(r)}
-                        </Typography>
+                        {(r.kind === "Count" || hasLimits(r) || info) && (
+                          <Typography variant="caption" color={info ? undefined : "text.secondary"} sx={{ color: info?.color, fontWeight: info ? 700 : undefined }}>
+                            {info ? `${info.label} · ` : ""}{limitsText(r)}
+                          </Typography>
+                        )}
                         {partial && <Typography variant="caption" sx={{ color: "warning.main", fontWeight: 700 }}>{filledPoints(value)}/{r.samplingPoints}</Typography>}
                       </Stack>
                     </TableCell>

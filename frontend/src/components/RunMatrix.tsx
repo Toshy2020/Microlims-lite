@@ -302,7 +302,7 @@ function RunMatrix({ sampleId, onChanged, typedRef }: { sampleId: number; onChan
                       <TableCell key={c.key} sx={cellSx}>
                         <Stack direction="row" spacing={0.75} sx={{ alignItems: "center", flexWrap: "wrap" }} useFlexGap title={r.readings ? `Readings: ${r.readings.replace(/;/g, ", ")}` : undefined}>
                           <Typography variant="body2" sx={{ fontWeight: 700 }}>{r.rawValue}</Typography>
-                          <StatusChip status={r.status} />
+                          {r.status !== "LimitsNotConfigured" && <StatusChip status={r.status} />}
                         </Stack>
                       </TableCell>
                     );

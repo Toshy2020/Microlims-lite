@@ -80,7 +80,7 @@ public static class MachineQueries
             q = q.Where(m => Has(m.Name) || Has(m.Code) || d.Parts[m.Id].Any(p => Has(p.Name) || Has(p.Code)));
         }
         var list = q.ToList();
-        var size = Math.Clamp(f.PageSize, 1, 200);
+        var size = Math.Clamp(f.PageSize, 1, 1000);
         var page = Math.Max(1, f.Page);
         return new MachineList(summary, list.Count, list.Sum(m => m.PartCount), list.Skip((page - 1) * size).Take(size).ToList());
     }

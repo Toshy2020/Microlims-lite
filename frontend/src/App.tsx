@@ -22,6 +22,7 @@ import SearchPage from "./pages/SearchPage";
 import TrendsPage from "./pages/TrendsPage";
 import ReportsPage from "./pages/ReportsPage";
 import SetupPage from "./pages/SetupPage";
+import MachineDetailPage from "./pages/MachineDetailPage";
 import ChangePasswordDialog from "./components/ChangePasswordDialog";
 
 const DRAWER = 220;
@@ -71,6 +72,7 @@ export default function App() {
           <Route path="/trends" element={<TrendsPage />} />
           <Route path="/reports" element={<ReportsPage />} />
           {me.role === "Supervisor" && <Route path="/setup" element={<SetupPage />} />}
+          {me.role === "Supervisor" && <Route path="/setup/machines/:id" element={<MachineDetailPage />} />}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Shell>

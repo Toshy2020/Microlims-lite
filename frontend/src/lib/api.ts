@@ -35,6 +35,19 @@ export const api = {
   post: <T>(url: string, body?: unknown) => request<T>("POST", url, body ?? {}),
   put: <T>(url: string, body: unknown) => request<T>("PUT", url, body),
   del: <T>(url: string) => request<T>("DELETE", url),
+  /** POST a file as multipart/form-data. */
+  upload: async <T>(url: string, file: File): Promise<T> => {
+    const form = new FormData();
+    form.append("file", file);
+    const res = await fetch(url, { method: "POST", credentials: "same-origin", body: form });
+    if (res.status === 401) window.dispatchEvent(new Event("mll:unauthorized"));
+    if (!res.ok) {
+      let msg = `Upload failed (${res.status})`;
+      try { msg = (await res.json())?.error ?? msg; } catch { /* not json */ }
+      throw new ApiError(res.status, msg);
+    }
+    return res.json() as Promise<T>;
+  },
 };
 
 /** POST (or GET) and save the returned file. */

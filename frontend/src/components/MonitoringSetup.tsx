@@ -7,8 +7,10 @@ import {
 import AddIcon from "@mui/icons-material/Add";
 import EditIcon from "@mui/icons-material/EditOutlined";
 import DeleteIcon from "@mui/icons-material/DeleteOutlined";
+import { useSearchParams } from "react-router-dom";
 import { api } from "../lib/api";
 import type { Category, Limit, Location, LocationGroup } from "../lib/types";
+import MachinesSetup from "./MachinesSetup";
 import { GROUP_LABELS, LOCATION_LABELS, sampleTypeLabel } from "../lib/format";
 
 const AREAS: { value: Category; label: string }[] = [
@@ -26,7 +28,8 @@ export default function MonitoringSetup({ locations, limits, filter, onChanged, 
   locations: Location[]; limits: Limit[]; filter: string; onChanged: () => void;
   onAddLimit: (location: Location) => void; onEditLimit: (l: Limit) => void; onDeleteLimit: (l: Limit) => void;
 }) {
-  const [category, setCategory] = useState<Category>("EnvironmentalMonitoring");
+  const [params] = useSearchParams();
+  const [category, setCategory] = useState<Category>(() => (AREAS.find((a) => a.value === params.get("area"))?.value ?? "EnvironmentalMonitoring"));
   const [groups, setGroups] = useState<LocationGroup[]>([]);
   const [groupId, setGroupId] = useState<number | null>(null);
   const [groupEdit, setGroupEdit] = useState<Partial<LocationGroup> | null>(null);
@@ -83,10 +86,10 @@ export default function MonitoringSetup({ locations, limits, filter, onChanged, 
           {AREAS.map((a) => <ToggleButton key={a.value} value={a.value}>{a.label}</ToggleButton>)}
         </ToggleButtonGroup>
         <Box sx={{ flex: 1 }} />
-        <Button startIcon={<AddIcon />} onClick={() => setGroupEdit({ isActive: true })}>Add {gl.one.toLowerCase()}</Button>
+        {category !== "AfterCleaning" && <Button startIcon={<AddIcon />} onClick={() => setGroupEdit({ isActive: true })}>Add {gl.one.toLowerCase()}</Button>}
       </Stack>
       {error && <Alert severity="error" sx={{ mx: 2, mb: 2 }}>{error}</Alert>}
-      <Grid container sx={{ borderTop: "1px solid #e5e7eb" }}>
+      {category === "AfterCleaning" ? <MachinesSetup onChanged={onChanged} /> : <Grid container sx={{ borderTop: "1px solid #e5e7eb" }}>
         <Grid size={{ xs: 12, md: 3 }} sx={{ borderRight: { md: "1px solid #e5e7eb" }, maxHeight: { md: "calc(100vh - 340px)" }, overflowY: "auto" }}>
           <List dense disablePadding>
             {shownGroups.map((g) => (
@@ -131,7 +134,7 @@ export default function MonitoringSetup({ locations, limits, filter, onChanged, 
                       ) : (
                         <Box sx={{ overflowX: "auto" }}>
                           <Table size="small">
-                            <TableHead><TableRow><TableCell>Test</TableCell><TableCell>{category === "EnvironmentalMonitoring" ? "Sample type" : category === "AfterCleaning" ? "Swab / rinse" : ""}</TableCell>{category === "EnvironmentalMonitoring" && <TableCell>Sampling locations</TableCell>}<TableCell>Alert</TableCell><TableCell>Action</TableCell><TableCell>Spec</TableCell><TableCell>Unit</TableCell><TableCell /></TableRow></TableHead>
+                            <TableHead><TableRow><TableCell>Test</TableCell><TableCell>{category === "EnvironmentalMonitoring" ? "Sample type" : ""}</TableCell>{category === "EnvironmentalMonitoring" && <TableCell>Sampling locations</TableCell>}<TableCell>Alert</TableCell><TableCell>Action</TableCell><TableCell>Spec</TableCell><TableCell>Unit</TableCell><TableCell /></TableRow></TableHead>
                             <TableBody>
                               {tests.map((t) => (
                                 <TableRow key={t.id}>
@@ -159,7 +162,7 @@ export default function MonitoringSetup({ locations, limits, filter, onChanged, 
             </Box>
           )}
         </Grid>
-      </Grid>
+      </Grid>}
 
       <Dialog open={!!groupEdit} onClose={() => setGroupEdit(null)} maxWidth="xs" fullWidth>
         <DialogTitle>{groupEdit?.id ? "Edit" : "Add"} {gl.one.toLowerCase()}</DialogTitle>

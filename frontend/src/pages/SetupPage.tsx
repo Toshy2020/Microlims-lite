@@ -7,6 +7,7 @@ import EditIcon from "@mui/icons-material/EditOutlined";
 import DeleteIcon from "@mui/icons-material/DeleteOutlined";
 import AddIcon from "@mui/icons-material/Add";
 import BackupIcon from "@mui/icons-material/BackupOutlined";
+import { useSearchParams } from "react-router-dom";
 import { api, download } from "../lib/api";
 import type {Category, Limit } from "../lib/types";
 import { CATEGORIES, EM_SAMPLE_TYPES, LOCATION_LABELS, categoryLabel, sampleTypeLabel, usesItem } from "../lib/format";
@@ -83,7 +84,8 @@ const yes = (b: boolean) => (b ? "Yes" : "No");
 
 export default function SetupPage() {
   const md = useMasterData();
-  const [tab, setTab] = useState(0);
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState(() => (params.get("tab") === "locations" ? 2 : 0));
   const [filter, setFilter] = useState("");
   const [locCat, setLocCat] = useState<Category>("EnvironmentalMonitoring");
   const [itemCat, setItemCat] = useState<Category>("FinishedProduct");

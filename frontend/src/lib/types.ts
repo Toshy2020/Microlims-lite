@@ -10,6 +10,8 @@ export interface LocationGroup {
   category: Category;
   name: string;
   grade: string;
+  code?: string;
+  departmentId?: number | null;
   isActive: boolean;
 }
 
@@ -355,4 +357,154 @@ export interface AddLocationsResult {
   tests: number;
   entered: number;
   status: SampleStatus;
+}
+
+// ---- After Cleaning machines, parts and the Excel import wizard
+export type PartMethod = "Swab" | "Rinse" | "Swab+Rinse";
+
+export interface MachineRow {
+  id: number;
+  name: string;
+  code: string;
+  departmentId: number | null;
+  departmentName: string;
+  isActive: boolean;
+  partCount: number;
+  swabParts: number;
+  rinseParts: number;
+  bothParts: number;
+  testRows: number;
+  partsWithoutTest: number;
+  samePartsAs: string | null;
+}
+
+export interface MachineSummary {
+  machines: number;
+  activeMachines: number;
+  parts: number;
+  activeParts: number;
+  swabRinseParts: number;
+  partsWithoutTest: number;
+}
+
+export interface MachineList {
+  summary: MachineSummary;
+  total: number;
+  partsTotal: number;
+  items: MachineRow[];
+}
+
+export interface PartTestRow {
+  id: number;
+  testDefId: number;
+  testCode: string;
+  sampleType: string;
+  spec: string;
+  unit: string;
+}
+
+export interface PartRow {
+  id: number;
+  name: string;
+  code: string;
+  method: string;
+  isActive: boolean;
+  testDefId: number | null;
+  testCode: string;
+  spec: string;
+  unit: string;
+  rows: PartTestRow[];
+}
+
+export interface MachineDetail {
+  machine: MachineRow;
+  parts: PartRow[];
+}
+
+export type ImportField = "machine" | "machineCode" | "department" | "part" | "partCode" | "method";
+export type ImportMapping = Record<ImportField, number | null>;
+
+export interface ImportOptions {
+  createMachines: boolean;
+  skipExisting: boolean;
+  updateMethod: boolean;
+  testDefId: number;
+  scopeMachineId: number | null;
+}
+
+export interface ImportDecisions {
+  mapToMachine: Record<string, number>;
+  inactiveMachines: Record<number, "activate" | "skip">;
+}
+
+export interface ImportUpload {
+  token: string;
+  fileName: string;
+  headers: string[];
+  rowCount: number;
+  sampleRows: string[][];
+}
+
+export type RowOutcome = "NewPart" | "UpdatesMethod" | "DuplicateSkip" | "SkippedInactive" | "NeedsDecision" | "Error";
+
+export interface PlanRow {
+  index: number;
+  sheetRow: number;
+  machine: string;
+  machineCode: string;
+  department: string;
+  part: string;
+  partCode: string;
+  method: string;
+  outcome: RowOutcome;
+  machineState: "Existing" | "Mapped" | "New" | "NameConflict" | "";
+  machineId: number | null;
+  existingPartId: number | null;
+  twoTestRows: boolean;
+  message: string;
+  warning: string;
+  sheetMachineKey: string;
+}
+
+export interface SheetMachine {
+  key: string;
+  name: string;
+  code: string;
+  rows: number;
+  state: "Existing" | "Mapped" | "New" | "NameConflict" | "None";
+  matchedId: number | null;
+  matchedName: string | null;
+  matchedInactive: boolean;
+  decision: string | null;
+}
+
+export interface PlanSummary {
+  totalRows: number;
+  newParts: number;
+  updatedParts: number;
+  duplicatesSkipped: number;
+  skippedByDecision: number;
+  errors: number;
+  needsDecision: number;
+  newMachines: number;
+  rowsAddedToExisting: number;
+  twoTestRows: number;
+  warnings: number;
+  importCount: number;
+  canImport: boolean;
+}
+
+export interface ImportPlan {
+  rows: PlanRow[];
+  sheetMachines: SheetMachine[];
+  summary: PlanSummary;
+}
+
+export interface ImportResult {
+  partsCreated: number;
+  partsUpdated: number;
+  machinesCreated: number;
+  machinesUpdated: number;
+  testRowsCreated: number;
+  summary: PlanSummary;
 }

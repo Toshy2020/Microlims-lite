@@ -86,6 +86,25 @@ public static class MachineEndpoints
             return Results.Ok(MachineQueries.Detail(db, g.Id).Machine);
         });
 
+        // Delete a machine with its parts and their limits. Refused once any sample used it:
+        // its results would lose their location, so it should be switched off instead.
+        write.MapDelete("/machines/{id:int}", (int id, LabDbContext db) =>
+        {
+            var g = Machine(db, id);
+            var partIds = db.Locations.Where(l => l.GroupId == id).Select(l => l.Id).ToList();
+            var samples = db.Samples.Count(s => s.GroupId == id || (s.LocationId != null && partIds.Contains(s.LocationId.Value)))
+                + db.Results.Where(r => r.LocationId != null && partIds.Contains(r.LocationId.Value)).Select(r => r.SampleId).Distinct().Count();
+            if (samples > 0)
+                throw new ValidationException($"{g.Name} has samples, so it can't be deleted without losing their results. Switch it off instead to hide it.");
+            using var tx = db.Database.BeginTransaction();
+            db.Limits.RemoveRange(db.Limits.Where(l => l.LocationId != null && partIds.Contains(l.LocationId.Value)));
+            db.Locations.RemoveRange(db.Locations.Where(l => l.GroupId == id));
+            db.Groups.Remove(g);
+            db.SaveChanges();
+            tx.Commit();
+            return Results.Ok(new { deleted = g.Name, parts = partIds.Count });
+        });
+
         write.MapPost("/machines/{id:int}/parts", (int id, PartDto d, LabDbContext db) =>
         {
             var machine = Machine(db, id);
